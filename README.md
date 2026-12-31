@@ -46,6 +46,8 @@ La app avisa si una actualización de Windows desactiva alguna protección.
 
 ![Mapa de AntiTelemetria con datos de demostración](docs/mapa.png)
 
+Los requisitos y los criterios de aceptación están en [SPEC.md](SPEC.md).
+
 ## Cómo funciona
 
 - **Ver:** usa ETW, el sistema de eventos de Windows. No instala controladores. Registra el programa, la dirección y el tamaño, y no lee el contenido.
