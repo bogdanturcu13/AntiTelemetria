@@ -150,7 +150,7 @@ pub struct Ui {
     hist: Vec<[f64; 4]>,
     sm: HashMap<String, [f64; 4]>, // bajada, subida, rastreo suavizados y rastreo actual
     spark: HashMap<String, Vec<[f64; 4]>>,
-    iconos: HashMap<String, Option<TextureHandle>>,
+    iconos: HashMap<String, (Option<TextureHandle>, Instant)>,
     semana: Week,
     abierto: String,
     trk: bool,
@@ -489,13 +489,14 @@ impl Ui {
     // ---------- Piezas ----------
 
     fn icono_app(&mut self, ui: &mut egui::Ui, id: &str, nombre: &str) {
-        if !self.iconos.contains_key(id) {
+        // Si no se ha podido leer, se vuelve a probar al rato: el programa puede estar actualizándose.
+        if self.iconos.get(id).is_none_or(|(t, h)| t.is_none() && h.elapsed().as_secs() > 30) {
             let i: Rgba = leer("icon", json!({"ID": id}));
             let t = base64::engine::general_purpose::STANDARD.decode(&i.pix).ok().filter(|p| i.w > 0 && p.len() == i.w * i.h * 4).map(|p| self.ctx.load_texture(id, egui::ColorImage::from_rgba_unmultiplied([i.w, i.h], &p), egui::TextureOptions::LINEAR));
-            self.iconos.insert(id.into(), t);
+            self.iconos.insert(id.into(), (t, Instant::now()));
         }
         let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-        match &self.iconos[id] {
+        match &self.iconos[id].0 {
             Some(t) => {
                 ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
@@ -798,7 +799,7 @@ impl Ui {
                     ui.add_space(8.0);
                     let v = self.s.update.clone();
                     if ui.add(Button::new(RichText::new(format!("Descargar la {v}")).color(Color32::WHITE)).fill(k.brand)).on_hover_text("Hay una versión nueva").clicked() {
-                        self.preg = Some(Pregunta { texto: format!("Se abrirá GitHub para que descargues la versión {v}.\n\nCuando la tengas, cierra esta desde Más > Cerrar programa y abre la nueva. Se conservan los bloqueos, los ajustes y el historial."), boton: "Abrir GitHub", acc: Acc::Pedir("getupdate", Value::Null, String::new()) });
+                        self.preg = Some(Pregunta { texto: format!("Se abrirá GitHub para que descargues la versión {v}.\n\nAbre el instalador cuando lo tengas: cierra esta versión y pone la nueva. Se conservan los bloqueos, los ajustes y el historial."), boton: "Abrir GitHub", acc: Acc::Pedir("getupdate", Value::Null, String::new()) });
                     }
                 }
                 ui.add_space(14.0);

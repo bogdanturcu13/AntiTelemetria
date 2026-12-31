@@ -219,6 +219,9 @@ impl ApplicationHandler<Aviso> for Programa {
                 if v.ui.segundo_plano() {
                     self.reloj.send(Reloj::Marcha(false)).ok();
                     self.ultimo = self.v.take().map(|v| v.ui.memoria());
+                    if let Some(t) = motor::pedir("closed", serde_json::Value::Null).ok().and_then(|r| r["text"].as_str().map(String::from)) {
+                        bandeja::avisar("AntiTelemetria sigue abierta", &t);
+                    }
                     motor::recortar_memoria();
                 } else {
                     el.exit();
@@ -260,6 +263,13 @@ fn main() {
     solo_system32();
     let args: Vec<String> = std::env::args().collect();
     let has = |a: &str| args.iter().any(|x| x == a);
+    if let Some(o) = args.get(1).filter(|a| ["--cerrar", "--arranque", "--desinstalar", "--desinstalar-sin-deshacer"].contains(&a.as_str())) {
+        let e = motor::orden(o);
+        if !e.is_empty() {
+            eprintln!("{e}");
+        }
+        std::process::exit(!e.is_empty() as i32);
+    }
     match motor::iniciar(has("--demo")).as_str() {
         "" => {}
         "YA" => return,

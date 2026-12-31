@@ -10,6 +10,7 @@ extern "C" {
     fn at_wait_notice() -> *mut c_char;
     fn at_call(name: *const c_char, body: *const c_char) -> *mut c_char;
     fn at_free(p: *mut c_char);
+    fn at_cli(cmd: *const c_char) -> *mut c_char;
 }
 
 fn texto(p: *mut c_char) -> String {
@@ -23,6 +24,11 @@ fn texto(p: *mut c_char) -> String {
 
 pub fn iniciar(demo: bool) -> String {
     texto(unsafe { at_start(demo as c_int) })
+}
+/// Órdenes del instalador. Devuelve el error, o vacío.
+pub fn orden(cmd: &str) -> String {
+    let c = CString::new(cmd).unwrap_or_default();
+    texto(unsafe { at_cli(c.as_ptr()) })
 }
 pub fn parar() -> String {
     texto(unsafe { at_stop() })
