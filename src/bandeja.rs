@@ -199,6 +199,10 @@ mod win {
             }
             return 0;
         }
+        if m == 0x8009 {
+            manda(Aviso::Salir); // lo pide el instalador (closeOthers, en el motor)
+            return 0x4154;
+        }
         if m == BARRA.load(Relaxed) && m != 0 {
             icono(0); // el Explorador se ha reiniciado: hay que volver a poner el icono
             return 0;

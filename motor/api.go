@@ -226,7 +226,7 @@ func api(name string, b req) (any, error) {
 		case "autostart":
 			e.st.Autostart, e.st.AutoVer = b.On, version
 		case "background":
-			e.st.Background = b.On
+			e.st.CloseQuits = !b.On
 		case "autofix":
 			e.st.AutoFix = b.On
 		case "notify":
@@ -238,6 +238,15 @@ func api(name string, b req) (any, error) {
 			}
 		}
 		return nil, e.save()
+	case "closed":
+		// La ventana se ha cerrado y el programa sigue: se explica solo la primera vez.
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.st.CloseTold {
+			return map[string]string{}, nil
+		}
+		e.st.CloseTold = true
+		return map[string]string{"text": "La ventana se ha cerrado, pero sigue vigilando. Está en el icono junto al reloj (o en la flecha ^). Para cerrarla del todo: botón derecho > Cerrar programa."}, e.save()
 	case "update":
 		if e.demo {
 			return map[string]string{"text": "La demostración no busca actualizaciones."}, nil
@@ -306,7 +315,7 @@ func (e *Engine) snap() any {
 	}
 	_, tz := now.Zone()
 	return map[string]any{"t": ms, "tz": tz, "rd": e.rd, "ru": e.ru, "rt": e.rt, "ncut": e.total.Cut, "apps": apps, "flows": fl, "cuts": cuts,
-		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": e.st.Background,
+		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": !e.st.CloseQuits,
 		"drift": e.drift, "tips": e.tips, "update": e.latest, "version": version, "today": e.today(now)}
 }
 
@@ -498,23 +507,18 @@ func (e *Engine) protection() any {
 	}
 	sort.Slice(temps, func(i, j int) bool { return temps[i].Name < temps[j].Name })
 	return map[string]any{"items": l, "temps": temps, "apps": apps, "doms": keys(e.st.BlockDoms), "ips": keys(e.st.BlockIPs), "allow": keys(e.st.AllowDoms),
-		"background": e.st.Background, "autostart": e.st.Autostart, "old": oldBackup(),
+		"background": !e.st.CloseQuits, "autostart": e.st.Autostart, "old": oldBackup(),
 		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "updates": !e.st.NoUpdates, "checked": e.checked, "ignored": len(e.st.Ignored)}
 }
 
 func (e *Engine) icon(id string) *rgba {
-	e.mu.Lock()
-	a, path := e.apps[id], ""
-	if a != nil {
-		path = a.Path
-	}
-	e.mu.Unlock()
 	iconMu.Lock()
 	defer iconMu.Unlock()
-	i, ok := icons[path]
-	if !ok && path != "" {
-		i = iconRGBA(path)
-		icons[path] = i
+	i, ok := icons[id]
+	if !ok && id != "" {
+		if i = appIcon(id); i != nil {
+			icons[id] = i
+		}
 	}
 	if i == nil {
 		return &rgba{Pix: []byte{}}

@@ -70,12 +70,58 @@ jobs:
           $i.Save("$PWD\captura.png")
           Stop-Process $p
 
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DVersion=$v" instalador\AntiTelemetria.iss
+          exit $LASTEXITCODE
+
+      - name: Instalar, actualizar y desinstalar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $i = "$PWD\salida\AntiTelemetria-Instalador.exe"
+          $dir = "$env:ProgramFiles\AntiTelemetria"; $exe = "$dir\AntiTelemetria.exe"
+          function Poner($t) {
+            $p = Start-Process $i "/VERYSILENT /SUPPRESSMSGBOXES /TASKS=`"$t`"" -PassThru -Wait
+            if ($p.ExitCode) { throw "El instalador ha devuelto $($p.ExitCode)" }
+          }
+          # Con una copia abierta desde otra carpeta: el instalador tiene que cerrarla
+          $suelta = Start-Process "$PWD\salida\AntiTelemetria\AntiTelemetria.exe" -PassThru
+          Start-Sleep 8
+          Poner 'escritorio,arranque'
+          if (-not $suelta.WaitForExit(5000)) { throw 'La copia abierta no se ha cerrado' }
+          if (-not (Test-Path $exe)) { throw 'No se ha instalado' }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AntiTelemetria.lnk")) { throw 'Falta el acceso del menú Inicio' }
+          schtasks /Query /TN 'AntiTelemetria inicio' | Out-Null
+          if ($LASTEXITCODE) { throw 'No arranca con Windows' }
+          $r = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'AntiTelemetria'
+          "En la lista de aplicaciones: $($r.DisplayName) $($r.DisplayVersion)"
+          if (-not $r) { throw 'No sale en la lista de aplicaciones' }
+          # Actualizar con la instalada en marcha
+          $p = Start-Process $exe '--fondo' -PassThru; Start-Sleep 8
+          if ($p.HasExited) { throw 'La instalada no arranca' }
+          Poner 'arranque'
+          if (-not $p.WaitForExit(5000)) { throw 'La instalada no se ha cerrado al actualizar' }
+          # Desinstalar
+          $d = Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru -Wait
+          1..20 | ForEach-Object { if (Test-Path $dir) { Start-Sleep 1 } }
+          if (Test-Path $exe) { throw 'Sigue instalado' }
+          cmd /c "schtasks /Query /TN `"AntiTelemetria inicio`" >nul 2>&1"
+          if ($LASTEXITCODE -eq 0) { throw 'Sigue arrancando con Windows' }
+          if (Test-Path "$env:ProgramData\AntiTelemetria\app") { throw 'Quedan datos' }
+          'Correcto'
+          exit 0
+
       - name: Ejecutable, zip y sumas SHA-256
         shell: pwsh
         run: |
           Compress-Archive salida/AntiTelemetria salida/AntiTelemetria-windows-x64.zip
           Copy-Item salida/AntiTelemetria/AntiTelemetria.exe, LICENCIAS.txt salida
-          'AntiTelemetria.exe', 'AntiTelemetria-windows-x64.zip' | ForEach-Object {
+          'AntiTelemetria-Instalador.exe', 'AntiTelemetria.exe', 'AntiTelemetria-windows-x64.zip' | ForEach-Object {
             "$((Get-FileHash "salida/$_").Hash.ToLower())  $_"
           } | Out-File -Encoding ascii salida/SHA256SUMS.txt
           Get-Content salida/SHA256SUMS.txt
@@ -84,6 +130,7 @@ jobs:
         with:
           name: AntiTelemetria
           path: |
+            salida/AntiTelemetria-Instalador.exe
             salida/AntiTelemetria.exe
             salida/AntiTelemetria-windows-x64.zip
             salida/LICENCIAS.txt
@@ -112,6 +159,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
+            AntiTelemetria-Instalador.exe
             AntiTelemetria.exe
             AntiTelemetria-windows-x64.zip
       - name: Crear la versión
@@ -123,4 +171,4 @@ jobs:
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión no válida"; exit 1; }
           gh api "repos/$GH_REPO/contents/Cargo.toml?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | grep -qx "version = \"${VERSION#v}\"" || { echo "No es la versión de Cargo.toml"; exit 1; }
           gh api "repos/$GH_REPO/contents/NOTAS.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > notas.md
-          gh release create "$VERSION" AntiTelemetria.exe AntiTelemetria-windows-x64.zip LICENCIAS.txt SHA256SUMS.txt --target "$GITHUB_SHA" --title "AntiTelemetria $VERSION" --notes-file notas.md
+          gh release create "$VERSION" AntiTelemetria-Instalador.exe AntiTelemetria.exe AntiTelemetria-windows-x64.zip LICENCIAS.txt SHA256SUMS.txt --target "$GITHUB_SHA" --title "AntiTelemetria $VERSION" --notes-file notas.md

@@ -6,8 +6,9 @@ AntiTelemetria
    Más información > Ejecutar de todas formas.
 
 - Ver una demostración sin tocar nada:  AntiTelemetria.exe --demo
-- Con "Seguir vigilando al cerrar la ventana" (Más > Ajustes) activado, pulsa el icono
-  junto al reloj para volver a ver la ventana. Con el botón derecho tienes el menú.
+- Al cerrar la ventana, el programa sigue vigilando. Pulsa el icono junto al reloj para
+  volver a verla. Para cerrarlo del todo: botón derecho en el icono > Cerrar programa.
+  Se cambia en Más > Ajustes > Seguir vigilando al cerrar la ventana.
 - Copias de seguridad y ajustes:  C:\ProgramData\AntiTelemetria\app
 - Antes de borrar el programa: Protección > Deshacer todos los cambios
   y desactiva "Arrancar con Windows".

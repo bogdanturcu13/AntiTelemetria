@@ -90,22 +90,25 @@ type Sum struct {
 }
 
 type State struct {
-	BlockApps  map[string]string          `json:"blockApps"` // id -> nombre
-	BlockDoms  map[string]bool            `json:"blockDoms"`
-	BlockIPs   map[string]bool            `json:"blockIPs"`
-	AllowDoms  map[string]bool            `json:"allowDoms"`
-	Trackers   bool                       `json:"trackers"`
-	Protect    map[string]json.RawMessage `json:"protect"` // id -> copia de seguridad
-	Seen       map[string]int64           `json:"seen"`
-	Hours      map[string]*Sum            `json:"hours"`
-	DayApps    map[string]map[string]*Sum `json:"dayApps"`
-	DayTrk     map[string]map[string]*Sum `json:"dayTrk"`
-	DayGeo     map[string]map[uint8]*Sum  `json:"dayGeo"`
-	DomApps    map[string][]string        `json:"domApps"` // quién usa cada rastreador
-	Ignored    map[string]bool            `json:"ignored"`
-	AutoFix    bool                       `json:"autoFix"`
-	NoNotify   bool                       `json:"noNotify"`
-	Background bool                       `json:"background"`
+	BlockApps map[string]string          `json:"blockApps"` // id -> nombre
+	BlockDoms map[string]bool            `json:"blockDoms"`
+	BlockIPs  map[string]bool            `json:"blockIPs"`
+	AllowDoms map[string]bool            `json:"allowDoms"`
+	Trackers  bool                       `json:"trackers"`
+	Protect   map[string]json.RawMessage `json:"protect"` // id -> copia de seguridad
+	Seen      map[string]int64           `json:"seen"`
+	Hours     map[string]*Sum            `json:"hours"`
+	DayApps   map[string]map[string]*Sum `json:"dayApps"`
+	DayTrk    map[string]map[string]*Sum `json:"dayTrk"`
+	DayGeo    map[string]map[uint8]*Sum  `json:"dayGeo"`
+	DomApps   map[string][]string        `json:"domApps"` // quién usa cada rastreador
+	Ignored   map[string]bool            `json:"ignored"`
+	AutoFix   bool                       `json:"autoFix"`
+	NoNotify  bool                       `json:"noNotify"`
+	// Al cerrar la ventana sigue vigilando, salvo que se desactive. Hasta la 1.2 era al revés y se
+	// guardaba "background": false sin que nadie lo hubiera elegido, por eso cambia de nombre.
+	CloseQuits bool                       `json:"closeQuits"`
+	CloseTold  bool                       `json:"closeTold"` // ya se ha avisado de que sigue abierta
 	Autostart  bool                       `json:"autostart"`
 	AutoVer    string                     `json:"autoVer"` // versión de la copia que arranca con Windows
 	NoUpdates  bool                       `json:"noUpdates"`

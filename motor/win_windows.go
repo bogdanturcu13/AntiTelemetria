@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -238,9 +239,53 @@ func tcpTable() (rows []TCPRow) {
 
 // ---------- Iconos ----------
 
-func iconRGBA(path string) *rgba {
+func iconRGBA(path string) *rgba { return iconAt(path, 0) }
+
+func iconAt(path string, n int) *rgba {
 	var hic uintptr
-	sh32.NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(u16(path))), 0, uintptr(unsafe.Pointer(&hic)), 0, 1)
+	sh32.NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(u16(path))), uintptr(n), uintptr(unsafe.Pointer(&hic)), 0, 1)
+	return iconPix(hic)
+}
+
+// systemIcon es el icono con el que Windows muestra lo que no tiene logotipo propio.
+func systemIcon(path, svc string) *rgba {
+	if svc != "" { // el engranaje de la ventana de Servicios
+		if i := iconAt(filepath.Join(os.Getenv("SystemRoot"), "System32", "filemgmt.dll"), 0); i != nil {
+			return i
+		}
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	co := syscall.NewLazyDLL("ole32.dll")
+	if r, _, _ := co.NewProc("CoInitializeEx").Call(0, 2); r == 0 || r == 1 {
+		defer co.NewProc("CoUninitialize").Call()
+	}
+	if path == "Sistema" {
+		var s struct {
+			size       uint32
+			icon       uintptr
+			sys, index int32
+			path       [260]uint16
+		}
+		s.size = uint32(unsafe.Sizeof(s))
+		sh32.NewProc("SHGetStockIconInfo").Call(94, 0x100, uintptr(unsafe.Pointer(&s))) // el PC
+		if i := iconPix(s.icon); i != nil {
+			return i
+		}
+	}
+	var f struct {
+		icon  uintptr
+		index int32
+		attr  uint32
+		name  [260]uint16
+		kind  [80]uint16
+	}
+	sh32.NewProc("SHGetFileInfoW").Call(uintptr(unsafe.Pointer(u16("programa.exe"))), 0x80, uintptr(unsafe.Pointer(&f)), unsafe.Sizeof(f), 0x100|0x10)
+	return iconPix(f.icon)
+}
+
+// iconPix copia los puntos de un icono y lo libera.
+func iconPix(hic uintptr) *rgba {
 	if hic == 0 {
 		return nil
 	}
@@ -396,6 +441,49 @@ func alreadyRunning() bool {
 		return true
 	}
 	return false
+}
+
+// quitMsg pide a otra copia que se cierre bien. Contesta quitOK; las anteriores a la 1.3 no lo conocen.
+const quitMsg, quitOK = 0x8000 + 9, 0x4154
+
+// closeOthers cierra las demás copias abiertas, con ventana o en segundo plano, y espera a que terminen.
+func closeOthers() {
+	find := u32.NewProc("FindWindowExW")
+	class := uintptr(unsafe.Pointer(u16("AntiTelemetriaBandeja")))
+	title := uintptr(unsafe.Pointer(u16("AntiTelemetria")))
+	for i := 0; i < 8; i++ {
+		h, _, _ := find.Call(0, 0, class, 0)
+		if h == 0 {
+			return
+		}
+		var pid uint32
+		u32.NewProc("GetWindowThreadProcessId").Call(h, uintptr(unsafe.Pointer(&pid)))
+		p, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
+		if err != nil {
+			return
+		}
+		var ans uintptr
+		u32.NewProc("SendMessageTimeoutW").Call(h, quitMsg, 0, 0, 2, 3000, uintptr(unsafe.Pointer(&ans)))
+		wait := uint32(20000) // restablece internet y guarda antes de salir
+		if ans != quitOK {
+			wait = 6000
+			for w := uintptr(0); ; {
+				if w, _, _ = find.Call(0, w, 0, title); w == 0 {
+					break
+				}
+				var q uint32
+				u32.NewProc("GetWindowThreadProcessId").Call(w, uintptr(unsafe.Pointer(&q)))
+				if q == pid {
+					u32.NewProc("PostMessageW").Call(w, 0x10, 0, 0) // WM_CLOSE
+				}
+			}
+		}
+		if r, _ := syscall.WaitForSingleObject(p, wait); r != 0 {
+			syscall.TerminateProcess(p, 0)
+			syscall.WaitForSingleObject(p, 5000)
+		}
+		syscall.CloseHandle(p)
+	}
 }
 
 func waitShow() {

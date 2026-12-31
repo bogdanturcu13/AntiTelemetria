@@ -11,8 +11,10 @@ import (
 func startCapture(*Engine)                 {}
 func stopTrace()                           {}
 func iconRGBA(string) *rgba                { return nil }
+func systemIcon(_, _ string) *rgba         { return nil }
 func alreadyRunning() bool                 { return false }
 func waitShow()                            { select {} }
+func closeOthers()                         {}
 func hostsPath() string                    { return filepath.Join(os.TempDir(), "hosts-demo") }
 func flushDNS()                            {}
 func fwApp(_, _, _ string, _ bool) error   { return nil }

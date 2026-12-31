@@ -12,7 +12,7 @@ import (
 // Avisa de que hay una versión nueva. No descarga ni instala nada: el programa
 // funciona como administrador y no debe ejecutar por su cuenta algo bajado de internet.
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 var (
 	releases   = "https://github.com/bogdanturcu13/AntiTelemetria/releases"
