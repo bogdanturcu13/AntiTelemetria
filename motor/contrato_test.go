@@ -20,8 +20,8 @@ func TestNoNulls(t *testing.T) {
 			demoDrift = true
 			e.check(false)
 		}
-		for _, n := range []string{"snap", "hist", "flows", "domains", "week", "history", "protect", "geo", "advice", "home", "lan", "icon"} {
-			v, err := api(n, req{Days: 7})
+		for _, n := range []string{"snap", "hist", "flows", "domains", "week", "history", "protect", "geo", "advice", "home", "lan", "icon", "country"} {
+			v, err := api(n, req{Days: 7, N: 1})
 			if err != nil {
 				t.Fatal(n, err)
 			}

@@ -54,6 +54,8 @@ type Flow struct {
 	Last  int64  `json:"last"`
 	Open  bool   `json:"open"`
 	Geo   uint8  `json:"geo"`
+	New   bool   `json:"new"` // esta aplicación no se había conectado nunca a este sitio
+	key   string
 	td    uint64
 	tu    uint64
 	addr  netip.Addr
@@ -75,6 +77,8 @@ type Event struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`
 	App  string `json:"app,omitempty"`
+	Dom  string `json:"dom,omitempty"` // dominio bloqueado: Text se completa con N
+	N    int    `json:"n,omitempty"`
 }
 
 type Sum struct {
@@ -102,6 +106,11 @@ type State struct {
 	NoNotify   bool                       `json:"noNotify"`
 	Background bool                       `json:"background"`
 	Autostart  bool                       `json:"autostart"`
+	Events     []Event                    `json:"events"`
+	Temp       map[string]temp            `json:"temp"`   // permitido durante un rato
+	Dst        map[string][2]int32        `json:"dst"`    // aplicación|sitio -> primer y último día
+	Since      int32                      `json:"since"`  // día desde el que se apuntan los sitios
+	DayDst     map[string]map[string]*Sum `json:"dayDst"` // país|aplicación|destino
 	HomeURL    string                     `json:"homeUrl"`
 	HomeUser   string                     `json:"homeUser"`
 	HomePass   []byte                     `json:"homePass"`
@@ -181,6 +190,17 @@ func newEngine(dir string) (*Engine, error) {
 	if s.Ignored == nil {
 		s.Ignored = map[string]bool{}
 	}
+	if s.Temp == nil {
+		s.Temp = map[string]temp{}
+	}
+	if s.Dst == nil {
+		s.Dst = map[string][2]int32{}
+		s.Since = dayNum(time.Now())
+	}
+	if s.DayDst == nil {
+		s.DayDst = map[string]map[string]*Sum{}
+	}
+	e.events = s.Events
 	if s.DayTrk == nil {
 		s.DayTrk = map[string]map[string]*Sum{}
 	}
@@ -191,6 +211,7 @@ func (e *Engine) file() string { return filepath.Join(e.dir, "estado.json") }
 
 // save escribe el estado de forma atómica. Llamar con e.mu tomado.
 func (e *Engine) save() error {
+	e.st.Events = e.events[max(0, len(e.events)-30):]
 	b, err := json.Marshal(e.st)
 	if err != nil {
 		return err
@@ -203,7 +224,7 @@ func (e *Engine) save() error {
 }
 
 func (e *Engine) event(kind, text, app string) {
-	e.events = append(e.events, Event{time.Now().UnixMilli(), kind, text, app})
+	e.events = append(e.events, Event{T: time.Now().UnixMilli(), Kind: kind, Text: text, App: app})
 	if len(e.events) > 200 {
 		e.events = e.events[len(e.events)-200:]
 	}
@@ -372,6 +393,7 @@ func (e *Engine) DNS(p Proc, name string, ips []netip.Addr) {
 	}
 	if blocked {
 		d.Cut++
+		e.cutEvent(name)
 		e.total.Cut++
 		e.hour(time.Now()).Cut++
 	}
@@ -472,6 +494,7 @@ func (e *Engine) tick(now time.Time) {
 		if f.Open {
 			a.Conns++
 		}
+		e.markNew(f, a, now)
 		if s := f.RD + f.RU; s > 0 {
 			f.Down += f.RD
 			f.Up += f.RU
@@ -491,6 +514,11 @@ func (e *Engine) tick(now time.Time) {
 			}
 			add(e.st.DayApps, day, a.Name, f.RD, f.RU, t)
 			if f.Geo != 0 {
+				d := f.Dom
+				if d == "" || f.PTR { // un nombre deducido no sirve para bloquear
+					d = f.IP
+				}
+				add(e.st.DayDst, day, fmt.Sprintf("%d|%s|%s", f.Geo, a.Name, d), f.RD, f.RU, t)
 				add(e.st.DayGeo, day, f.Geo, f.RD, f.RU, t)
 			}
 		}
@@ -548,6 +576,7 @@ func (e *Engine) run() {
 			n++
 			if n%5 == 0 {
 				e.refreshLocal()
+				go e.endTemps(false)
 			}
 			if n%60 == 0 {
 				e.mu.Lock()
@@ -569,6 +598,7 @@ func (e *Engine) run() {
 						delete(e.st.DayGeo, k)
 					}
 				}
+				e.prune(now)
 				if !e.demo {
 					e.save()
 				}
@@ -896,6 +926,7 @@ func (e *Engine) RevertAll() (errs []string) {
 	}
 	e.mu.Lock()
 	e.st.AllowDoms = map[string]bool{}
+	e.st.Temp = map[string]temp{}
 	e.mu.Unlock()
 	try(e.SetTrackers(false))
 	for _, k := range prots {

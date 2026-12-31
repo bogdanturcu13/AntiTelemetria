@@ -87,6 +87,7 @@ func at_stop() *C.char {
 		return C.CString("")
 	}
 	msg := ""
+	eng.endTemps(true)
 	if eng.cut {
 		if err := eng.Cut(false); err != nil {
 			msg = "No se ha podido restablecer la conexión: " + err.Error() + "\nBorra la regla «AntiTelemetria corte: todo» del Firewall de Windows."
@@ -125,7 +126,7 @@ func at_call(name, body *C.char) *C.char {
 type req struct {
 	Kind, Value, ID, URL, User, Pass, Client string
 	On                                       bool
-	Days                                     int
+	Days, N                                  int
 }
 
 func api(name string, b req) (any, error) {
@@ -155,7 +156,14 @@ func api(name string, b req) (any, error) {
 		return e.homeData()
 	case "lan":
 		return e.lanScan()
+	case "country":
+		return e.country(b.N, b.Days), nil
+	case "allowfor":
+		return nil, e.allowFor(b.Kind, b.Value, 10*time.Minute)
+	case "blockowner":
+		return nil, e.blockOwner(b.Value, b.On)
 	case "block":
+		e.dropTemp(b.Kind, b.Value)
 		switch b.Kind {
 		case "app":
 			return nil, e.BlockApp(b.Value, b.On)
@@ -270,12 +278,12 @@ func (e *Engine) snap() any {
 	}
 	evs := []evRow{}
 	for i := len(e.events) - 1; i >= 0 && len(evs) < 60; i-- {
-		evs = append(evs, evRow{time.UnixMilli(e.events[i].T).Format("15:04"), e.events[i].Text})
+		evs = append(evs, evRow{when(now, time.UnixMilli(e.events[i].T)), e.events[i].text()})
 	}
 	_, tz := now.Zone()
 	return map[string]any{"t": ms, "tz": tz, "rd": e.rd, "ru": e.ru, "rt": e.rt, "ncut": e.total.Cut, "apps": apps, "flows": fl, "cuts": cuts,
 		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": e.st.Background,
-		"drift": e.drift, "tips": e.tips}
+		"drift": e.drift, "tips": e.tips, "today": e.today(now)}
 }
 
 func (e *Engine) flowList(max int) []Flow {
@@ -368,7 +376,7 @@ func (e *Engine) week() any {
 			own[o] += s.Trk
 		}
 	}
-	return map[string]any{"days": days, "cells": cells, "owners": top(own, 8, "Otras")}
+	return map[string]any{"days": days, "cells": cells, "owners": top(own, 8, "Otras"), "trackers": e.owners(now)}
 }
 
 type bar struct {
@@ -416,7 +424,8 @@ func (e *Engine) history(days int) any {
 			trk[n] += s.Trk
 		}
 	}
-	return map[string]any{"bars": bars, "apps": top(apps, 8, ""), "trk": top(trk, 8, "")}
+	cur, prev, ok := e.compare(now, days)
+	return map[string]any{"bars": bars, "apps": top(apps, 8, ""), "trk": top(trk, 8, ""), "cur": cur, "prev": prev, "cmp": ok}
 }
 
 func (e *Engine) protection() any {
@@ -428,7 +437,7 @@ func (e *Engine) protection() any {
 	}
 	l = append([]ProtInfo{{ID: "trackers", Title: "Rastreadores conocidos", On: e.st.Trackers,
 		Desc:    fmt.Sprintf("Bloquea %d dominios de analítica, publicidad y telemetría para todas las aplicaciones, mediante el archivo hosts.", len(hostsTrackers)),
-		Note:    "Algunas webs pueden pedirte que desactives el bloqueador. Puedes permitir un dominio suelto desde Dominios.",
+		Note:    "Algunas webs pueden pedirte que desactives el bloqueador. Puedes permitir un dominio suelto desde Bloqueos.",
 		Details: hostsTrackers}}, l...)
 	keys := func(m map[string]bool) []string {
 		l := []string{}
@@ -442,7 +451,13 @@ func (e *Engine) protection() any {
 	for k, v := range e.st.BlockApps {
 		apps[k] = v
 	}
-	return map[string]any{"items": l, "apps": apps, "doms": keys(e.st.BlockDoms), "ips": keys(e.st.BlockIPs), "allow": keys(e.st.AllowDoms),
+	temps := []tempRow{}
+	for k, t := range e.st.Temp {
+		kind, v, _ := strings.Cut(k, "|")
+		temps = append(temps, tempRow{kind, v, t.Name, max(1, int((t.Until-time.Now().UnixMilli()+59999)/60000))})
+	}
+	sort.Slice(temps, func(i, j int) bool { return temps[i].Name < temps[j].Name })
+	return map[string]any{"items": l, "temps": temps, "apps": apps, "doms": keys(e.st.BlockDoms), "ips": keys(e.st.BlockIPs), "allow": keys(e.st.AllowDoms),
 		"background": e.st.Background, "autostart": e.st.Autostart, "old": oldBackup(),
 		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "checked": e.checked, "ignored": len(e.st.Ignored)}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"net/netip"
@@ -37,11 +38,11 @@ func (e *Engine) runDemo() {
 	e.mu.Lock()
 	e.local[me] = true
 	now := time.Now()
-	for h := 0; h < 24*30; h++ {
+	for h := 0; h < 24*60; h++ {
 		t := now.Add(-time.Duration(h) * time.Hour)
 		k := math.Max(0.03, math.Sin(float64(t.Hour()-7)/17*math.Pi)) * (0.5 + rand.Float64())
 		s := e.hour(t)
-		s.Down, s.Up, s.Trk, s.Cut = uint64(k*2.6e9), uint64(k*3e8), uint64(k*2.4e7), uint64(k*300)
+		s.Down, s.Up, s.Trk, s.Cut = uint64(k*2.6e9), uint64(k*3e8), uint64(k*2.4e7*(1+float64(h)/2000)), uint64(k*300)
 		if h%24 == 0 {
 			for i, cc := range []string{"142.250.184.14", "140.82.121.3", "155.133.246.35", "146.75.122.248", "20.189.173.10", "133.11.0.1", "200.160.2.3", "202.12.27.33", "5.255.255.5", "223.5.5.5", "41.0.0.1", "1.1.1.1"} {
 				add(e.st.DayGeo, t.Format("2006-01-02"), countryOf(netip.MustParseAddr(cc)), uint64(rand.Float64()*3e9/float64(i*i+1)), uint64(rand.Float64()*2e8/float64(i+1)), uint64(rand.Float64()*8e6/float64(i+1)))
@@ -50,7 +51,7 @@ func (e *Engine) runDemo() {
 				add(e.st.DayApps, t.Format("2006-01-02"), a.p.Name, uint64(rand.Float64()*4e9/float64(i+1)), uint64(rand.Float64()*4e8/float64(i+1)), uint64(rand.Float64()*2e7))
 				for _, d := range a.d {
 					if c, _ := classify(d.dom); c != "" {
-						add(e.st.DayTrk, t.Format("2006-01-02"), d.dom, 0, 0, uint64(rand.Float64()*9e6))
+						add(e.st.DayTrk, t.Format("2006-01-02"), d.dom, 0, 0, uint64((0.5+rand.Float64())*2.2e7*math.Max(0.3, 1-float64(len(d.dom)%7)/7)))
 					}
 				}
 			}
@@ -60,7 +61,30 @@ func (e *Engine) runDemo() {
 		v := math.Max(0, 3e6+2.5e6*math.Sin(float64(i)/40)+1.5e6*math.Sin(float64(i)/7)) * (0.7 + rand.Float64()*0.5)
 		e.hist = append(e.hist, [4]uint64{uint64(now.Add(-time.Duration(i) * time.Second).UnixMilli()), uint64(v), uint64(v * 0.12), uint64(rand.Float64() * 6e4)})
 	}
+	// Un mes de historia: solo un par de sitios son nuevos hoy.
+	e.st.Since -= 30
+	n := 0
+	for _, a := range l {
+		for _, d := range a.d {
+			if d.dom != "gfwsl.geforce.com" && d.dom != "cdn.discordapp.com" {
+				e.st.Dst[a.p.Name+"|"+site(d.dom)] = [2]int32{e.st.Since, e.st.Since}
+			}
+			if g := countryOf(demoIPs[n%len(demoIPs)]); g != 0 {
+				for i := 0; i < 30; i++ {
+					t := uint64(0)
+					if c, _ := classify(d.dom); c != "" {
+						t = uint64(d.up * 900)
+					}
+					add(e.st.DayDst, now.AddDate(0, 0, -i).Format("2006-01-02"), fmt.Sprintf("%d|%s|%s", g, a.p.Name, d.dom), uint64(d.down*300), uint64(d.up*300), t)
+				}
+			}
+			n++
+		}
+	}
 	e.event("new", "NVIDIA Container se conecta por primera vez", l[4].p.Path)
+	for i, d := range []time.Duration{2 * time.Hour, 26 * time.Hour} {
+		e.events = append([]Event{{T: now.Add(-d).UnixMilli(), Kind: "new", Text: []string{"Visual Studio Code se conecta por primera vez", "Steam se conecta por primera vez"}[i]}}, e.events...)
+	}
 	e.mu.Unlock()
 	for n := 0; ; n++ {
 		ipn := 0

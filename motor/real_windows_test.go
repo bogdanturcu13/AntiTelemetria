@@ -76,6 +76,9 @@ func TestRealTraffic(t *testing.T) {
 	}
 	defer e.RevertAll()
 	step("bloquear aplicación", e.BlockApp(id, true), true)
+	step("permitir un rato", e.allowFor("app", id, time.Hour), false)
+	e.endTemps(true)
+	step("volver a bloquear", nil, true)
 	step("permitir aplicación", e.BlockApp(id, false), false)
 	step("bloquear dominio", e.BlockDomain("example.com", true), true)
 	step("permitir dominio", e.BlockDomain("example.com", false), false)
