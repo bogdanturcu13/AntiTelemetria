@@ -124,6 +124,7 @@ pub struct Flow {
     pub last: i64,
     pub open: bool,
     pub geo: u8,
+    pub new: bool,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -158,6 +159,42 @@ pub struct Snap {
     pub background: bool,
     pub drift: Vec<Revertida>,
     pub tips: usize,
+    pub today: Suma,
+}
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(default)]
+pub struct Suma {
+    pub down: u64,
+    pub up: u64,
+    pub trk: u64,
+    pub cut: u64,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Empresa {
+    pub n: String,
+    pub v: u64,
+    pub doms: Vec<String>,
+    pub blocked: bool,
+    pub effect: String,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Destino {
+    pub app: String,
+    pub dom: String,
+    pub kind: String,
+    pub v: u64,
+    pub trk: u64,
+    pub blocked: bool,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Rato {
+    pub kind: String,
+    pub value: String,
+    pub name: String,
+    pub left: u32,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -183,6 +220,7 @@ pub struct Week {
     pub days: Vec<String>,
     pub cells: Vec<u64>,
     pub owners: Vec<Par>,
+    pub trackers: Vec<Empresa>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -199,6 +237,9 @@ pub struct Hist {
     pub bars: Vec<Bar>,
     pub apps: Vec<Par>,
     pub trk: Vec<Par>,
+    pub cur: Suma,
+    pub prev: Suma,
+    pub cmp: bool,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -214,6 +255,7 @@ pub struct Item {
 #[serde(default)]
 pub struct Prot {
     pub items: Vec<Item>,
+    pub temps: Vec<Rato>,
     pub apps: std::collections::BTreeMap<String, String>,
     pub doms: Vec<String>,
     pub ips: Vec<String>,

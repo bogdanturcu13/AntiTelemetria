@@ -78,6 +78,19 @@ fn coincide(q: &str, v: &[&str]) -> bool {
     q.is_empty() || v.iter().any(|x| x.to_lowercase().contains(&q))
 }
 
+/// "30 % menos que la semana anterior"
+fn compara(a: u64, b: u64, dias: u32) -> String {
+    if b == 0 {
+        return String::new();
+    }
+    let q = match dias { 1 => "el día anterior".to_string(), 7 => "la semana anterior".into(), n => format!("los {n} días anteriores") };
+    match ((a as f64 / b as f64 - 1.0) * 100.0).round() as i64 {
+        0 => format!("Igual que {q}"),
+        p if p > 999 => format!("Más de 10 veces {q}"),
+        p => format!("{} % {} que {q}", p.abs(), if p > 0 { "más" } else { "menos" }),
+    }
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Vista {
     Inicio,
@@ -157,6 +170,8 @@ pub struct Ui {
     preg: Option<Pregunta>,
     mapa: Option<mapa::Mapa>,
     zonas: Vec<Zona>,
+    pais: Option<u8>,
+    destinos: Vec<Destino>,
     consejos: Vec<Consejo>,
     mdl: bool,
 }
@@ -237,6 +252,8 @@ impl Ui {
             preg: None,
             mapa: None,
             zonas: vec![],
+            pais: None,
+            destinos: vec![],
             consejos: vec![],
             mdl,
         };
@@ -347,9 +364,20 @@ impl Ui {
             Vista::Ajustes => self.prot = leer("protect", Value::Null),
             Vista::Mapa => {
                 self.zonas = leer("geo", json!({"Days": self.dias}));
+                self.ver_pais();
                 self.zonas.sort_by_key(|z| std::cmp::Reverse((if self.trk { z.trk } else { z.down + z.up }, z.i)));
             }
             Vista::Casa => {}
+        }
+    }
+
+    fn ver_pais(&mut self) {
+        self.destinos = match self.pais {
+            Some(i) => leer("country", json!({"N": i, "Days": self.dias})),
+            None => vec![],
+        };
+        if self.trk {
+            self.destinos.retain(|d| d.trk > 0);
         }
     }
 
@@ -364,6 +392,7 @@ impl Ui {
         if v != Vista::Mapa {
             self.mapa = None; // la imagen del mapa solo ocupa memoria mientras se ve
             self.zonas.clear();
+            self.pais = None;
         }
         self.vista = v;
         self.cargar();
@@ -444,6 +473,11 @@ impl Ui {
             }
         }
         self.hacer(a);
+    }
+
+    /// Permite algo bloqueado durante 10 minutos; después se vuelve a bloquear solo.
+    fn un_rato(&mut self, kind: &str, v: &str) {
+        self.hacer(Acc::Pedir("allowfor", json!({"Kind": kind, "Value": v}), "Permitido durante 10 minutos. Después se vuelve a bloquear solo.".into()));
     }
 
     // ---------- Piezas ----------
@@ -647,7 +681,7 @@ impl Ui {
                 Vista::Mapa => self.mundo(ui),
                 Vista::Historial => self.historial(ui),
                 Vista::Proteccion => self.proteccion(ui),
-                Vista::Casa => self.columna(ui, |s, ui| s.red_casa(ui)),
+                Vista::Casa => self.columna(ui, 760.0, |s, ui| s.red_casa(ui)),
                 Vista::Ajustes => self.ajustes(ui),
             }
         });
@@ -655,9 +689,9 @@ impl Ui {
     }
 
     /// Columna centrada: las pantallas de lectura no se estiran con la ventana.
-    fn columna(&mut self, ui: &mut egui::Ui, f: impl FnOnce(&mut Self, &mut egui::Ui)) {
+    fn columna(&mut self, ui: &mut egui::Ui, max: f32, f: impl FnOnce(&mut Self, &mut egui::Ui)) {
         let r = ui.available_rect_before_wrap();
-        let w = r.width().min(760.0);
+        let w = r.width().min(max);
         let q = Rect::from_min_size(pos2((r.center().x - w / 2.0).floor(), r.top()), vec2(w, r.height()));
         let mut u = ui.new_child(UiBuilder::new().max_rect(q).id_salt("columna"));
         f(self, &mut u);
@@ -764,44 +798,155 @@ impl Ui {
     // ---------- Inicio ----------
 
     fn inicio(&mut self, ui: &mut egui::Ui) {
-        let k = self.k;
-        self.columna(ui, |s, ui| {
-            let trk: u64 = s.semana.cells.iter().sum();
-            let (tips, w) = (s.consejos.len(), ui.available_width());
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.set_height(58.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if tips > 0 && ui.add(Button::new(RichText::new("Protegerme").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(124.0, 38.0))).clicked() {
-                        s.ir(Vista::Proteccion);
+        let w = ui.available_width();
+        // Con el detalle de una aplicación abierto, ese panel ocupa el sitio de la columna derecha.
+        if self.sel.is_some() || w >= 860.0 {
+            self.columna(ui, 1080.0, |s, ui| {
+                s.resumen(ui);
+                if s.sel.is_some() {
+                    s.titulo_apps(ui);
+                    s.aplicaciones(ui, None);
+                    return;
+                }
+                let r = ui.available_rect_before_wrap();
+                let wl = 350.0;
+                let mut a = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(r.min, pos2(r.right() - wl - 36.0, r.bottom()))).id_salt("apps"));
+                s.titulo_apps(&mut a);
+                s.aplicaciones(&mut a, None);
+                let mut b = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.right() - wl, r.top()), r.max)).id_salt("lado"));
+                s.lado(&mut b);
+            });
+        } else {
+            self.columna(ui, 760.0, |s, ui| {
+                ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 12.0);
+                    s.resumen(ui);
+                    s.titulo_apps(ui);
+                    s.aplicaciones(ui, Some(if s.abierto == "apps" { usize::MAX } else { 5 }));
+                    ui.add_space(16.0);
+                    s.lado(ui);
+                });
+            });
+        }
+    }
+
+    fn cifras(&self, ui: &mut egui::Ui, t: f32, l: &[(&str, String, String)]) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 44.0;
+            for (n, v, sub) in l {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.small(RichText::new(*n).color(self.k.dim));
+                    ui.label(neg(v, t));
+                    if !sub.is_empty() {
+                        ui.small(RichText::new(sub).color(self.k.dim));
                     }
-                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.label(neg(if trk == 0 { "Ningún rastreador esta semana".to_string() } else { format!("{} a rastreadores esta semana", bytes(trk)) }, 22.0));
-                        ui.colored_label(k.dim, match tips { 0 => "No hay nada más que recomendarte.".to_string(), 1 => "Hay 1 cosa que puedes cortar.".into(), n => format!("Hay {n} cosas que puedes cortar.") });
-                    });
                 });
-            });
-            ui.add_space(10.0);
-            let (r, _) = ui.allocate_exact_size(vec2(w, 118.0), Sense::hover());
-            s.caja(ui, r, Margin::symmetric(18, 12), |u| {
-                u.horizontal(|ui| {
-                    ui.colored_label(k.dim, "Tráfico ahora");
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(neg(ps(s.s.rd + s.s.ru), 16.0)));
-                });
-                g::linea(u, "trafico", "Bajada", &s.hist, 1, 300.0, k.down, &s.s, &k);
-            });
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.set_height(28.0);
-                ui.label(neg("Aplicaciones", 15.0));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| Self::buscar(ui, &mut s.q[0], "Buscar", 150.0));
-            });
-            s.aplicaciones(ui);
+            }
         });
     }
 
-    fn aplicaciones(&mut self, ui: &mut egui::Ui) {
+    /// Titular, cifras de hoy y tráfico.
+    fn resumen(&mut self, ui: &mut egui::Ui) {
+        let k = self.k;
+        let trk: u64 = self.semana.cells.iter().sum();
+        let (tips, w) = (self.consejos.len(), ui.available_width());
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.set_height(56.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if tips > 0 && ui.add(Button::new(RichText::new("Protegerme").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(124.0, 38.0))).clicked() {
+                    self.ir(Vista::Proteccion);
+                }
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(neg(if trk == 0 { "Ningún rastreador esta semana".to_string() } else { format!("{} a rastreadores esta semana", bytes(trk)) }, 22.0));
+                    ui.colored_label(k.dim, match tips { 0 => "No hay nada más que recomendarte.".to_string(), 1 => "Hay 1 cosa que puedes cortar.".into(), n => format!("Hay {n} cosas que puedes cortar.") });
+                });
+            });
+        });
+        ui.add_space(6.0);
+        let h = self.s.today;
+        self.cifras(ui, 17.0, &[("Datos de hoy", bytes(h.down + h.up), String::new()), ("A rastreadores hoy", bytes(h.trk), String::new()), ("Bloqueados hoy", num(h.cut), String::new())]);
+        ui.add_space(6.0);
+        let (r, _) = ui.allocate_exact_size(vec2(w, 104.0), Sense::hover());
+        self.caja(ui, r, Margin::symmetric(18, 10), |u| {
+            u.horizontal(|ui| {
+                ui.colored_label(k.dim, "Tráfico ahora");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(neg(ps(self.s.rd + self.s.ru), 16.0)));
+            });
+            g::linea(u, "trafico", "Bajada", &self.hist, 1, 300.0, k.down, &self.s, &k);
+        });
+        ui.add_space(12.0);
+    }
+
+    fn titulo_apps(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.set_height(28.0);
+            ui.label(neg("Aplicaciones", 15.0));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(10.0);
+                Self::buscar(ui, &mut self.q[0], "Buscar", 150.0)
+            });
+        });
+    }
+
+    /// Quién te rastrea más y las últimas novedades.
+    fn lado(&mut self, ui: &mut egui::Ui) {
+        let k = self.k;
+        ui.horizontal(|ui| {
+            ui.set_height(28.0);
+            ui.label(neg("Quién te rastrea más", 15.0));
+        });
+        let mut acc = None;
+        let l = &self.semana.trackers;
+        if l.is_empty() {
+            ui.colored_label(k.dim, "Nadie esta semana.");
+        }
+        let max = l.first().map_or(1, |x| x.v).max(1) as f32;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for x in l {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+            let wb = 84.0;
+            let p = ui.painter_at(r);
+            let c = if x.blocked { k.dim } else { k.tele };
+            p.text(r.left_top() + vec2(0.0, 14.0), Align2::LEFT_CENTER, &x.n, FontId::proportional(14.0), if x.blocked { k.dim } else { k.ink });
+            p.text(pos2(r.right() - wb - 12.0, r.top() + 14.0), Align2::RIGHT_CENTER, bytes(x.v), FontId::proportional(13.0), k.dim);
+            p.rect_filled(Rect::from_min_size(r.left_top() + vec2(0.0, 27.0), vec2(((r.width() - wb - 12.0) * x.v as f32 / max).max(2.0), 4.0)), 2.0, c);
+            resp.on_hover_text_at_pointer(x.doms.iter().take(10).cloned().collect::<Vec<_>>().join("\n"));
+            let mut u = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.right() - wb, r.top()), r.max)).id_salt(&x.n).layout(Layout::right_to_left(Align::Center)));
+            if self.boton_bloqueo(&mut u, x.blocked) && self.ocupado == 0 {
+                let a = Acc::Pedir("blockowner", json!({"Value": x.n, "On": !x.blocked}), if x.blocked { format!("{}: permitido", x.n) } else { format!("Rastreadores de {} bloqueados", x.n) });
+                acc = Some((a, (!x.blocked && !x.effect.is_empty()).then(|| format!("Se bloquearán los rastreadores de {}.\n\n{}\n\nLo puedes deshacer cuando quieras.", x.n, x.effect))));
+            }
+        }
+        match acc {
+            Some((a, None)) => self.hacer(a),
+            Some((a, Some(t))) => self.preg = Some(Pregunta { texto: t, boton: "Bloquear", acc: a }),
+            None => {}
+        }
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.set_height(28.0);
+            ui.label(neg("Actividad reciente", 15.0));
+        });
+        if self.s.events.is_empty() {
+            ui.colored_label(k.dim, "Sin novedades.");
+        }
+        for e in self.s.events.iter().take(5) {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::hover());
+            if !ui.is_rect_visible(r) {
+                continue;
+            }
+            let mut u = ui.new_child(UiBuilder::new().max_rect(r).id_salt((&e.text, r.top() as i32)).layout(Layout::right_to_left(Align::Center)));
+            u.label(RichText::new(&e.h).size(12.5).color(k.dim));
+            u.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&e.text).truncate()));
+            resp.on_hover_text_at_pointer(&e.text);
+        }
+    }
+
+    /// Lista de aplicaciones. Con tope, para la ventana estrecha: el resto se despliega.
+    fn aplicaciones(&mut self, ui: &mut egui::Ui, tope: Option<usize>) {
         let k = self.k;
         let mut l: Vec<App> = self.s.apps.iter().filter(|a| (a.down + a.up > 0 || a.conns > 0 || a.blocked) && coincide(&self.q[0], &[&a.name, &a.path])).cloned().collect();
         l.sort_by(|a, b| (b.down + b.up).cmp(&(a.down + a.up)).then_with(|| a.id.cmp(&b.id)));
@@ -812,36 +957,45 @@ impl Ui {
         }
         let (mut cambio, mut abre) = (None, None);
         ui.spacing_mut().item_spacing.y = 0.0;
-        ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 48.0, l.len(), |ui, ran| {
-            for a in &l[ran] {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 48.0), Sense::click());
-                if resp.hovered() || self.sel.as_deref() == Some(&a.id) {
-                    ui.painter().rect_filled(r, 6.0, k.pan);
-                }
-                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    abre = Some(a.id.clone());
-                }
-                let mut u = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(12.0, 0.0))).id_salt(&a.id).layout(Layout::left_to_right(Align::Center)));
-                self.icono_app(&mut u, &a.id, &a.name);
-                u.add_space(6.0);
-                u.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if self.interruptor(ui, !a.blocked, &format!("Internet para {}", a.name)) {
-                        cambio = Some((a.id.clone(), !a.blocked));
-                    }
-                    ui.add_space(14.0);
-                    let v = a.rd + a.ru;
-                    let (t, c) = if a.blocked { ("Sin internet".to_string(), k.cut) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
-                    ui.allocate_ui_with_layout(vec2(96.0, 48.0), Layout::right_to_left(Align::Center), |ui| {
-                        ui.set_min_width(96.0);
-                        ui.colored_label(c, t)
-                    });
-                    if a.trk > 0 && !a.blocked {
-                        ui.label(RichText::new("Te rastrea").size(12.5).color(k.tele));
-                    }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(RichText::new(&a.name).size(14.0)).truncate()));
-                });
+        let mut fila = |s: &mut Self, ui: &mut egui::Ui, a: &App| {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 46.0), Sense::click());
+            if resp.hovered() || s.sel.as_deref() == Some(&a.id) {
+                ui.painter().rect_filled(r, 6.0, k.pan);
             }
-        });
+            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                abre = Some(a.id.clone());
+            }
+            let mut u = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(12.0, 0.0))).id_salt(&a.id).layout(Layout::left_to_right(Align::Center)));
+            s.icono_app(&mut u, &a.id, &a.name);
+            u.add_space(6.0);
+            u.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if s.interruptor(ui, !a.blocked, &format!("Internet para {}", a.name)) {
+                    cambio = Some((a.id.clone(), !a.blocked));
+                }
+                ui.add_space(14.0);
+                let v = a.rd + a.ru;
+                let (t, c) = if a.blocked { ("Sin internet".to_string(), k.cut) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
+                ui.allocate_ui_with_layout(vec2(86.0, 46.0), Layout::right_to_left(Align::Center), |ui| {
+                    ui.set_min_width(86.0);
+                    ui.colored_label(c, t)
+                });
+                if a.trk > 0 && !a.blocked {
+                    ui.label(RichText::new("Te rastrea").size(12.5).color(k.tele));
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(RichText::new(&a.name).size(14.0)).truncate()));
+            });
+        };
+        match tope {
+            None => {
+                ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 46.0, l.len(), |ui, ran| l[ran].iter().for_each(|a| fila(self, ui, a)));
+            }
+            Some(n) => {
+                l.iter().take(n).for_each(|a| fila(self, ui, a));
+                if l.len() > 5 && ui.add(Button::new(RichText::new(if n > 5 { "Ver menos".to_string() } else { format!("Ver {} más", l.len() - n) }).color(k.down)).frame_when_inactive(false)).clicked() {
+                    self.abierto = if n > 5 { String::new() } else { "apps".into() };
+                }
+            }
+        }
         if let Some((id, on)) = cambio {
             self.bloquear("app", &id, on);
         } else if let Some(i) = abre {
@@ -864,6 +1018,9 @@ impl Ui {
         ui.add_space(4.0);
         if ui.button(if a.blocked { RichText::new("Permitir internet") } else { RichText::new("Bloquear internet").color(k.cut) }).clicked() {
             self.bloquear("app", &a.id, !a.blocked);
+        }
+        if a.blocked && ui.button("Permitir 10 minutos").clicked() {
+            self.un_rato("app", &a.id);
         }
         ui.add_space(8.0);
         ui.small(RichText::new("Últimos 2 minutos").color(k.dim));
@@ -985,7 +1142,7 @@ impl Ui {
         let mut m: HashMap<(String, String), (String, Flow, Vec<String>)> = HashMap::new();
         for f in self.flows.iter().filter(|f| !self.trk || rastreador(&f.cat)) {
             let n = nom.get(&f.app).cloned().unwrap_or_else(|| f.app.clone());
-            if !coincide(&self.q[1], &[&n, &f.dom, &f.ip, &f.port.to_string(), &f.owner, mapa::nombre(f.geo)]) {
+            if !coincide(&self.q[1], &[&n, &f.dom, &f.ip, &f.port.to_string(), &f.owner, mapa::nombre(f.geo), if f.new { "nueva" } else { "" }]) {
                 continue;
             }
             let d = if f.dom.is_empty() { &f.ip } else { &f.dom };
@@ -993,6 +1150,7 @@ impl Ui {
             e.1.down += f.down;
             e.1.up += f.up;
             e.1.last = e.1.last.max(f.last);
+            e.1.new |= f.new;
             let ip = format!("{}  {} {}", f.ip, f.port, f.proto);
             if !e.2.contains(&ip) {
                 e.2.push(ip);
@@ -1028,8 +1186,15 @@ impl Ui {
                     1 => {
                         let r = rastreador(&f.cat);
                         let d = if f.dom.is_empty() { &f.ip } else { &f.dom };
+                        if f.new {
+                            let (q, _) = ui.allocate_exact_size(vec2(48.0, 19.0), Sense::hover());
+                            ui.painter().rect_filled(q, 9.5, g::alfa(k.down, 0.22));
+                            ui.painter().text(q.center(), Align2::CENTER_CENTER, "Nueva", FontId::proportional(12.0), if k.dark { k.ink } else { k.down });
+                            ui.add_space(8.0);
+                        }
                         ui.add(Label::new(RichText::new(d).color(if r { k.tele } else { k.ink })).truncate());
-                        let mut t = if r { format!("{} de {}\n", tipo(&f.cat), f.owner) } else { String::new() };
+                        let mut t = if f.new { format!("{n} no se había conectado nunca a este sitio\n") } else { String::new() };
+                        t += &if r { format!("{} de {}\n", tipo(&f.cat), f.owner) } else { String::new() };
                         t += &ips.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
                         t += &format!("\nÚltima vez: {}", s.hace(f.last));
                         let q = ui.max_rect();
@@ -1081,16 +1246,12 @@ impl Ui {
         }
         let h = &self.histo;
         let t = |f: fn(&Bar) -> u64| h.bars.iter().map(f).sum::<u64>();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 44.0;
-            for (n, v) in [("Tráfico", bytes(t(|b| b.down + b.up))), ("A rastreadores", bytes(t(|b| b.trk))), ("Intentos bloqueados", num(t(|b| b.cut)))] {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.small(RichText::new(n).color(k.dim));
-                    ui.label(neg(v, 20.0));
-                });
-            }
-        });
+        let c = |f: fn(&Suma) -> u64| if h.cmp { compara(f(&h.cur), f(&h.prev), self.dias) } else { String::new() };
+        self.cifras(ui, 20.0, &[
+            ("Tráfico", bytes(t(|b| b.down + b.up)), c(|x| x.down + x.up)),
+            ("A rastreadores", bytes(t(|b| b.trk)), c(|x| x.trk)),
+            ("Intentos bloqueados", num(t(|b| b.cut)), c(|x| x.cut)),
+        ]);
         ui.add_space(6.0);
         let r = ui.available_rect_before_wrap();
         let h1 = (r.height() - 262.0).max(150.0);
@@ -1278,7 +1439,8 @@ impl Ui {
         let doms = std::mem::take(&mut self.doms);
         let mut acc: Vec<Acc> = vec![];
         let mut blq: Option<(&'static str, String, bool)> = None;
-        self.columna(ui, |s, ui| {
+        let mut rato: Option<(&'static str, String)> = None;
+        self.columna(ui, 760.0, |s, ui| {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 12.0);
                 if p.old {
@@ -1365,19 +1527,34 @@ impl Ui {
                 l.extend(p.doms.iter().map(|d| ("domain", d.clone(), d.clone(), int(veces(d)), true)));
                 l.extend(p.ips.iter().map(|d| ("ip", d.clone(), d.clone(), String::new(), true)));
                 l.extend(doms.iter().filter(|d| d.blocked && !p.doms.contains(&d.dom)).map(|d| ("domain", d.dom.clone(), d.dom.clone(), int(d.cut), true)));
-                l.extend(p.allow.iter().map(|d| ("domain", d.clone(), d.clone(), "Permitido por ti".to_string(), false)));
+                l.extend(p.allow.iter().filter(|d| !p.temps.iter().any(|t| t.value == **d)).map(|d| ("domain", d.clone(), d.clone(), "Permitido por ti".to_string(), false)));
                 let ab = s.abierto == "bloqueos";
                 let n = l.iter().filter(|x| x.4).count();
                 s.seccion(ui, "Bloqueos", &match n { 0 => "ninguno".to_string(), n => n.to_string() }, ab, "bloqueos");
                 if ab {
                     s.marco().show(ui, |ui| {
                         ui.set_width(ui.available_width());
+                        for t in &p.temps {
+                            ui.horizontal(|ui| {
+                                ui.set_height(30.0);
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.add(Button::new(RichText::new("Bloquear ya").size(13.0).color(k.down)).frame_when_inactive(false)).clicked() {
+                                        acc.push(Acc::Pedir("block", json!({"Kind": t.kind, "Value": t.value, "On": true}), "Bloqueado".into()));
+                                    }
+                                    ui.colored_label(k.dim, format!("Permitido {} min más", t.left));
+                                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&t.name).truncate()));
+                                });
+                            });
+                        }
                         for (kd, v, n, x, b) in &l {
                             ui.horizontal(|ui| {
                                 ui.set_height(30.0);
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if s.boton_bloqueo(ui, *b) {
                                         blq = Some((kd, v.clone(), !b));
+                                    }
+                                    if *b && ui.add(Button::new(RichText::new("Permitir 10 min").size(13.0).color(k.dim)).frame_when_inactive(false)).on_hover_text("Después se vuelve a bloquear solo.").clicked() {
+                                        rato = Some((*kd, v.clone()));
                                     }
                                     ui.colored_label(k.dim, x);
                                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(n).truncate()));
@@ -1416,6 +1593,9 @@ impl Ui {
         if let Some((a, b, c)) = blq {
             self.bloquear(a, &b, c);
         }
+        if let Some((a, b)) = rato {
+            self.un_rato(a, &b);
+        }
     }
 
     // ---------- Ajustes ----------
@@ -1423,7 +1603,7 @@ impl Ui {
     fn ajustes(&mut self, ui: &mut egui::Ui) {
         let k = self.k;
         let mut acc = None;
-        self.columna(ui, |s, ui| {
+        self.columna(ui, 760.0, |s, ui| {
             ui.add_space(8.0);
             ui.label(neg("Ajustes", 20.0));
             ui.add_space(6.0);
@@ -1478,7 +1658,8 @@ impl Ui {
         }
         let r = ui.available_rect_before_wrap();
         let ancha = r.width() > 860.0;
-        let wl = if ancha { 260.0 } else { 0.0 };
+        let ancha = ancha || self.pais.is_some();
+        let wl = if self.pais.is_some() { 330.0 } else if ancha { 260.0 } else { 0.0 };
         let rm = Rect::from_min_max(r.min, pos2(r.right() - if ancha { wl + 8.0 } else { 0.0 }, r.bottom()));
         ui.painter().rect(rm, 4.0, k.pan, Stroke::new(1.0_f32, k.line), StrokeKind::Inside);
         let z = Rect::from_min_max(rm.min + vec2(12.0, 12.0), rm.max - vec2(12.0, 34.0));
@@ -1497,7 +1678,7 @@ impl Ui {
                         t += &format!("\nAhora: {}", z.apps.iter().map(|a| a.n.as_str()).collect::<Vec<_>>().join(", "));
                     }
                     if resp.clicked() {
-                        abre = Some(z.name.clone());
+                        abre = Some(z.i);
                     }
                     t
                 }
@@ -1507,6 +1688,9 @@ impl Ui {
         }
         if ancha {
             let rl = Rect::from_min_max(pos2(r.right() - wl, r.top()), r.max);
+            if self.pais.is_some() {
+                self.un_pais(ui, rl);
+            } else {
             self.caja(ui, rl, Margin::symmetric(14, 10), |u| {
                 self.titulo(u, "Países", |_| {});
                 if self.zonas.is_empty() {
@@ -1525,15 +1709,60 @@ impl Ui {
                         let f = (val(z) as f64 / max) as f32;
                         p.rect_filled(Rect::from_min_size(r.left_top() + vec2(6.0, 27.0), vec2(((r.width() - 12.0) * f).max(if val(z) > 0 { 2.0 } else { 0.0 }), 4.0)), 0.0, k2.escala);
                         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                            abre = Some(z.name.clone());
+                            abre = Some(z.i);
                         }
                     }
                 });
             });
+            }
         }
-        if let Some(p) = abre {
-            self.q[1] = p;
-            self.ir(Vista::Conexiones);
+        if abre.is_some() {
+            self.pais = abre;
+            self.ver_pais();
+        }
+    }
+
+    /// Qué aplicaciones y destinos hay detrás de un país.
+    fn un_pais(&mut self, ui: &mut egui::Ui, r: Rect) {
+        let k = self.k;
+        let (mut acc, mut fuera) = (None, ui.input(|i| i.key_pressed(egui::Key::Escape)));
+        let i = self.pais.unwrap_or(0);
+        self.caja(ui, r, Margin::symmetric(14, 10), |u| {
+            self.titulo(u, mapa::nombre(i), |ui| {
+                fuera |= ui.add(Button::new(RichText::new("Ver todos").color(k.down)).frame_when_inactive(false)).clicked();
+            });
+            if let Some(z) = self.zonas.iter().find(|z| z.i == i) {
+                u.small(RichText::new(format!("{} de bajada, {} de subida", bytes(z.down), bytes(z.up))).color(k.dim));
+                u.add_space(4.0);
+            }
+            if self.destinos.is_empty() {
+                u.colored_label(k.dim, if self.trk { "Ningún rastreador en este periodo." } else { "Sin detalle de este periodo." });
+            }
+            u.spacing_mut().item_spacing.y = 0.0;
+            ScrollArea::vertical().auto_shrink([false, false]).id_salt("destinos").show_rows(u, 46.0, self.destinos.len(), |ui, ran| {
+                for d in &self.destinos[ran] {
+                    ui.horizontal(|ui| {
+                        ui.set_height(46.0);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(6.0);
+                            if self.boton_bloqueo(ui, d.blocked) {
+                                acc = Some((d.kind.clone(), d.dom.clone(), !d.blocked));
+                            }
+                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.add_space(5.0);
+                                ui.add(Label::new(RichText::new(&d.dom).color(if d.trk > 0 { k.tele } else { k.ink })).truncate()).on_hover_text(&d.dom);
+                                ui.add(Label::new(RichText::new(format!("{}, {}", d.app, bytes(if self.trk { d.trk } else { d.v }))).size(12.0).color(k.dim)).truncate());
+                            });
+                        });
+                    });
+                }
+            });
+        });
+        if let Some((a, b, on)) = acc {
+            self.bloquear(&a, &b, on);
+        } else if fuera {
+            self.pais = None;
         }
     }
 }

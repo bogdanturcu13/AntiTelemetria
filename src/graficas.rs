@@ -49,6 +49,7 @@ pub fn linea(ui: &mut Ui, id: &str, nombre: &str, hist: &[[f64; 4]], col: usize,
         .allow_boxed_zoom(false)
         .allow_double_click_reset(false)
         .set_margin_fraction(vec2(0.0, 0.0))
+        .min_size(vec2(20.0, 20.0))
         .cursor_color(k.dim)
         .label_formatter(move |_, v| format!("{}\n{nom} {}", hora(fin + v.x, tz), ps(v.y.max(0.0) as u64)))
         .show(ui, |p| {
