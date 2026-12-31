@@ -2,7 +2,7 @@
 
 Mira con quién habla tu PC y corta lo que no quieras. Es una app para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa, señala los rastreadores y los bloquea. Todo lo que cambia se puede deshacer.
 
-![Panel de AntiTelemetria con datos de demostración](docs/panel.png)
+![Inicio de AntiTelemetria con datos de demostración](docs/inicio.png)
 
 ## Descarga
 
@@ -28,14 +28,13 @@ O compara el resultado de `Get-FileHash AntiTelemetria-windows-x64.zip` con `SHA
 
 | Pestaña | Para qué sirve |
 | --- | --- |
-| **Panel** | Tráfico en vivo, consumo de cada aplicación y un interruptor para dejarla sin internet |
-| **Conexiones** | Todas las conexiones con su dominio, IP y país. Se filtran, se bloquean y se exportan a CSV |
-| **Dominios** | Qué dominios consulta cada programa y cuántos intentos se han bloqueado |
-| **Mapa** | A qué países van los datos |
-| **Recomendaciones** | Qué conviene bloquear según lo que ha visto en tu PC, y qué puedes notar |
-| **Historial** | Hasta 30 días |
-| **Red de casa** | Qué dispositivos hay en tu red. Para ver y cortar lo que envían hace falta [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome) |
-| **Protección** | Telemetría de Windows, Office y navegadores, informes de errores y tareas de diagnóstico. Avisa si una actualización revierte algo |
+| **Inicio** | Cuánto se envía a rastreadores, qué aplicaciones usan la red y un interruptor para dejar a cada una sin internet |
+| **Actividad** | Con quién se conecta cada programa, a qué países van los datos y el historial de 30 días |
+| **Protección** | Un botón para activar lo recomendado según lo que ha visto en tu PC, y todo lo que está bloqueado |
+
+En **Más** están los ajustes, el botón para cortar internet y la **red de casa**: qué dispositivos hay y, si tienes [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), qué envían.
+
+La app avisa si una actualización de Windows desactiva alguna protección.
 
 ![Mapa de AntiTelemetria con datos de demostración](docs/mapa.png)
 
