@@ -161,6 +161,8 @@ pub struct Snap {
     pub drift: Vec<Revertida>,
     pub tips: usize,
     pub today: Suma,
+    pub update: String,
+    pub version: String,
 }
 #[derive(Deserialize, Default, Clone, Copy)]
 #[serde(default)]
@@ -264,6 +266,7 @@ pub struct Prot {
     pub background: bool,
     pub autostart: bool,
     pub autofix: bool,
+    pub updates: bool,
     pub notify: bool,
     pub checked: i64,
     pub ignored: usize,

@@ -724,7 +724,7 @@ impl Ui {
                 ui.label(&p.texto);
                 ui.add_space(16.0);
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    let b = if p.boton == "Activar" { Button::new(RichText::new(p.boton).color(Color32::WHITE)).fill(k.brand) } else { Button::new(RichText::new(p.boton).color(k.cut)) };
+                    let b = if matches!(p.boton, "Activar" | "Abrir GitHub") { Button::new(RichText::new(p.boton).color(Color32::WHITE)).fill(k.brand) } else { Button::new(RichText::new(p.boton).color(k.cut)) };
                     if ui.add(b).clicked() {
                         r = Some(true);
                     }
@@ -794,6 +794,13 @@ impl Ui {
                         self.preg = Some(Pregunta { texto: "Dejará de registrarse el tráfico. Los bloqueos que hayas puesto siguen activos.".into(), boton: "Cerrar programa", acc: Acc::Salir });
                     }
                 });
+                if !self.s.update.is_empty() {
+                    ui.add_space(8.0);
+                    let v = self.s.update.clone();
+                    if ui.add(Button::new(RichText::new(format!("Descargar la {v}")).color(Color32::WHITE)).fill(k.brand)).on_hover_text("Hay una versión nueva").clicked() {
+                        self.preg = Some(Pregunta { texto: format!("Se abrirá GitHub para que descargues la versión {v}.\n\nCuando la tengas, cierra esta desde Más > Cerrar programa y abre la nueva. Se conservan los bloqueos, los ajustes y el historial."), boton: "Abrir GitHub", acc: Acc::Pedir("getupdate", Value::Null, String::new()) });
+                    }
+                }
                 ui.add_space(14.0);
                 let t = if self.ocupado > 0 { "Aplicando…" } else if self.s.demo { "Demostración: datos inventados" } else { "" };
                 ui.label(RichText::new(t).small().color(k.dim));
@@ -1636,15 +1643,16 @@ impl Ui {
             ui.add_space(8.0);
             ui.label(neg("Ajustes", 20.0));
             ui.add_space(6.0);
-            let (nt, bg, st, af) = (s.prot.notify, s.prot.background, s.prot.autostart, s.prot.autofix);
+            let (nt, bg, st, af, up) = (s.prot.notify, s.prot.background, s.prot.autostart, s.prot.autofix, s.prot.updates);
             s.marco().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, t, d, on) in [
                     ("autostart", "Arrancar con Windows", "Se copia a Archivos de programa y se inicia sin ventana.", st),
                     ("background", "Seguir vigilando al cerrar la ventana", "Para volver a abrirla, pulsa el icono junto al reloj.", bg),
-                    ("notify", "Avisos de Windows", "Cuando una aplicación se conecta por primera vez o se desactiva una protección.", nt),
+                    ("notify", "Avisos de Windows", "Cuando una aplicación se conecta por primera vez, se desactiva una protección o hay una versión nueva.", nt),
                     ("autofix", "Reactivar las protecciones si Windows las quita", "Se comprueba al arrancar y cada 6 horas.", af),
+                    ("updates", "Buscar actualizaciones", "Pregunta a GitHub al abrir la app y una vez al día. Te avisa, pero no instala nada.", up),
                 ] {
                     if s.ajuste(ui, t, d, on) {
                         acc = Some(Acc::Pedir("setting", json!({"ID": i, "On": !on}), if on { "Desactivado" } else { "Activado" }.into()));
@@ -1662,10 +1670,15 @@ impl Ui {
                 if ui.add_enabled(s.ocupado == 0, Button::new("Comprobar las protecciones")).clicked() {
                     s.pedir("check", Value::Null, Fin::Texto);
                 }
+                if ui.add_enabled(s.ocupado == 0, Button::new("Buscar actualizaciones ahora")).clicked() {
+                    s.pedir("update", Value::Null, Fin::Texto);
+                }
                 if ui.button("Exportar conexiones a CSV").clicked() {
                     s.pedir("export", Value::Null, Fin::Exportado);
                 }
             });
+            ui.add_space(6.0);
+            ui.small(RichText::new(format!("Versión {}", s.s.version)).color(k.dim));
         });
         if let Some(a) = acc {
             self.hacer(a);
