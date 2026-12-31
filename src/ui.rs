@@ -1704,13 +1704,36 @@ impl Ui {
         let wl = if self.pais.is_some() { 330.0 } else if ancha { 260.0 } else { 0.0 };
         let rm = Rect::from_min_max(r.min, pos2(r.right() - if ancha { wl + 8.0 } else { 0.0 }, r.bottom()));
         ui.painter().rect(rm, 4.0, k.pan, Stroke::new(1.0_f32, k.line), StrokeKind::Inside);
-        let z = Rect::from_min_max(rm.min + vec2(12.0, 12.0), rm.max - vec2(12.0, 34.0));
-        let w = z.width().min(z.height() * mapa::ASPECTO);
-        let q = Rect::from_center_size(z.center(), vec2(w, w / mapa::ASPECTO));
-        let resp = ui.interact(q, ui.id().with("mapa"), Sense::click());
+        let q = Rect::from_min_max(rm.min + vec2(12.0, 12.0), rm.max - vec2(12.0, 38.0));
+        let resp = ui.interact(q, ui.id().with("mapa"), Sense::click_and_drag());
         let m = self.mapa.get_or_insert_with(mapa::Mapa::new);
+        m.v.encajar(q.size());
+        if let Some(p) = resp.hover_pos() {
+            let f = ui.input(|i| i.zoom_delta() * (i.smooth_scroll_delta().y * 0.0045).exp());
+            if f != 1.0 {
+                m.v.acercar(f, [(p.x - q.left()) / q.width(), (p.y - q.top()) / q.height()]);
+            }
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            m.v.mover([d.x / q.width(), d.y / q.height()]);
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        }
+        let botones = Rect::from_min_max(pos2(rm.right() - 200.0, rm.bottom() - 32.0), rm.max - vec2(10.0, 4.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(botones).layout(Layout::right_to_left(Align::Center)), |ui| {
+            let z = m.v.z;
+            if ui.add_enabled(z < mapa::ZOOM_MAX, Button::new("+").min_size(vec2(26.0, 24.0))).on_hover_text("Acercar").clicked() {
+                m.v.acercar(1.6, [0.5, 0.5]);
+            }
+            if ui.add_enabled(z > 1.0, Button::new("−").min_size(vec2(26.0, 24.0))).on_hover_text("Alejar").clicked() {
+                m.v.acercar(1.0 / 1.6, [0.5, 0.5]);
+            }
+            if z > 1.0 && ui.button("Ver todo").clicked() {
+                m.v.acercar(0.0, [0.5, 0.5]);
+            }
+        });
         let sobre = m.dibujar(ui, q, nivel, &k2, resp.hover_pos());
-        ui.painter().text(pos2(rm.left() + 16.0, rm.bottom() - 16.0), Align2::LEFT_CENTER, "País de registro de la IP; el servidor puede estar en otro.", FontId::proportional(12.0), k.dim);
+        ui.painter().text(pos2(rm.left() + 16.0, rm.bottom() - 16.0), Align2::LEFT_CENTER, if rm.width() > 760.0 { "Rueda: acercar. Arrastrar: mover. El país es el de registro de la IP; el servidor puede estar en otro." } else { "Rueda: acercar. Arrastrar: mover." }, FontId::proportional(12.0), k.dim);
         let mut abre = None;
         if let Some(i) = sobre {
             let t = match self.zonas.iter().find(|z| z.i == i) {
