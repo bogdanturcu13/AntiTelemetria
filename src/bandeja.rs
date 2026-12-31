@@ -166,7 +166,7 @@ mod win {
         for (id, t) in [
             (1, "Abrir AntiTelemetria"),
             (0, ""),
-            (2, if PAUSA.load(Relaxed) { "Reanudar la captura" } else { "Pausar la captura" }),
+            (2, if PAUSA.load(Relaxed) { "Reanudar la vigilancia" } else { "Pausar la vigilancia" }),
             (3, if CORTE.load(Relaxed) { "Restablecer internet" } else { "Cortar internet" }),
             (0, ""),
             (4, "Cerrar programa"),

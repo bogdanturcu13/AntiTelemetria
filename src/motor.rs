@@ -100,6 +100,7 @@ pub struct App {
     pub down: u64,
     pub up: u64,
     pub trk: u64,
+    pub quiet: bool,
     pub rd: u64,
     pub ru: u64,
     pub conns: u32,

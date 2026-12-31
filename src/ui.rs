@@ -34,8 +34,8 @@ pub struct Color {
 const fn c(h: u32) -> Color32 {
     Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
 }
-const OSCURO: Color = Color { dark: true, bg: c(0x141414), side: c(0x0a0a0a), pan: c(0x292929), line: c(0x3d3d3d), edge: c(0x666666), ink: c(0xffffff), dim: c(0xadadad), hov: c(0x3d3d3d), brand: c(0x115ea3), down: c(0x479ef5), up: c(0x4cb4b7), tele: c(0xe9835e), cut: c(0xe37d80), aviso: c(0x4a1e04), escala: c(0x479ef5) };
-const CLARO: Color = Color { dark: false, bg: c(0xf5f5f5), side: c(0xf0f0f0), pan: c(0xffffff), line: c(0xe0e0e0), edge: c(0xc7c7c7), ink: c(0x242424), dim: c(0x616161), hov: c(0xebebeb), brand: c(0x0f6cbd), down: c(0x0f6cbd), up: c(0x038387), tele: c(0xda3b01), cut: c(0xc4262e), aviso: c(0xfff4ce), escala: c(0x0f6cbd) };
+const OSCURO: Color = Color { dark: true, bg: c(0x141414), side: c(0x0a0a0a), pan: c(0x292929), line: c(0x3d3d3d), edge: c(0x666666), ink: c(0xffffff), dim: c(0xadadad), hov: c(0x3d3d3d), brand: c(0x115ea3), down: c(0x479ef5), up: c(0x4cb4b7), tele: c(0xff6b6b), cut: c(0xffffff), aviso: c(0x4a1518), escala: c(0x479ef5) };
+const CLARO: Color = Color { dark: false, bg: c(0xf5f5f5), side: c(0xf0f0f0), pan: c(0xffffff), line: c(0xe0e0e0), edge: c(0xc7c7c7), ink: c(0x242424), dim: c(0x616161), hov: c(0xebebeb), brand: c(0x0f6cbd), down: c(0x0f6cbd), up: c(0x038387), tele: c(0xc4262e), cut: c(0x242424), aviso: c(0xfde7e9), escala: c(0x0f6cbd) };
 
 pub fn bytes(n: u64) -> String {
     let u = ["B", "KB", "MB", "GB", "TB"];
@@ -49,6 +49,12 @@ pub fn bytes(n: u64) -> String {
 }
 pub fn ps(n: u64) -> String {
     bytes(n) + "/s"
+}
+/// Un error del motor, escrito como frase.
+fn frase(e: &str) -> String {
+    let mut c = e.chars();
+    let p = c.next().map(|x| x.to_uppercase().collect::<String>()).unwrap_or_default() + c.as_str();
+    if p.ends_with(['.', '?', '!']) { p } else { p + "." }
 }
 fn num(n: u64) -> String {
     let s = n.to_string();
@@ -434,10 +440,10 @@ impl Ui {
                     self.buscando = false;
                     match r {
                         Ok(v) => self.lan = serde_json::from_value(v).ok(),
-                        Err(e) => self.avisar(e),
+                        Err(e) => self.avisar(frase(&e)),
                     }
                 }
-                (_, Err(e)) => self.avisar(e),
+                (_, Err(e)) => self.avisar(frase(&e)),
                 (Fin::Nada(t), _) => {
                     if !t.is_empty() {
                         self.avisar(t);
@@ -465,10 +471,10 @@ impl Ui {
     }
 
     fn bloquear(&mut self, kind: &str, v: &str, on: bool) {
-        let a = Acc::Pedir("block", json!({"Kind": kind, "Value": v, "On": on}), if on { "Bloqueado" } else { "Permitido" }.into());
+        let a = Acc::Pedir("block", json!({"Kind": kind, "Value": v, "On": on}), if on { "Bloqueado" } else { "Desbloqueado" }.into());
         if kind == "app" && on {
             if let Some(p) = self.s.apps.iter().find(|a| a.id == v).filter(|a| a.path.to_lowercase().contains("\\windows\\")) {
-                self.preg = Some(Pregunta { texto: format!("{} forma parte de Windows. Si la bloqueas pueden dejar de funcionar las actualizaciones, el antivirus u otras funciones.\n\nPodrás permitirla de nuevo cuando quieras.", p.name), boton: "Bloquear de todas formas", acc: a });
+                self.preg = Some(Pregunta { texto: format!("{} forma parte de Windows. Si la bloqueas pueden dejar de funcionar las actualizaciones, el antivirus u otras funciones.\n\nPuedes desbloquearla después.", p.name), boton: "Bloquear de todas formas", acc: a });
                 return;
             }
         }
@@ -477,7 +483,7 @@ impl Ui {
 
     /// Permite algo bloqueado durante 10 minutos; después se vuelve a bloquear solo.
     fn un_rato(&mut self, kind: &str, v: &str) {
-        self.hacer(Acc::Pedir("allowfor", json!({"Kind": kind, "Value": v}), "Permitido durante 10 minutos. Después se vuelve a bloquear solo.".into()));
+        self.hacer(Acc::Pedir("allowfor", json!({"Kind": kind, "Value": v}), "Desbloqueado 10 minutos. Después se vuelve a bloquear.".into()));
     }
 
     // ---------- Piezas ----------
@@ -516,7 +522,7 @@ impl Ui {
             p.rect_stroke(r.expand(2.0), 11.0, Stroke::new(1.5_f32, k.ink), StrokeKind::Outside);
         }
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, nombre));
-        resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
+        resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(if on { "Encendido" } else { "Apagado" }).clicked()
     }
 
     fn segmento(&self, ui: &mut egui::Ui, ops: &[&str], act: usize) -> Option<usize> {
@@ -654,9 +660,9 @@ impl Ui {
                 Some(("Internet está cortado para todo el PC.".to_string(), "Restablecer", "cut", json!({"On": false})))
             } else if !s.drift.is_empty() {
                 let t: Vec<&str> = s.drift.iter().map(|d| d.title.as_str()).collect();
-                Some((format!("Algo ha desactivado: {}.", t.join(", ")), "Volver a activar", "repair", Value::Null))
+                Some((format!("Se han desactivado protecciones: {}.", t.join(", ")), "Volver a activar", "repair", Value::Null))
             } else if s.paused {
-                Some(("La captura está en pausa.".into(), "Reanudar", "pause", json!({"On": false})))
+                Some(("La vigilancia está en pausa y no se registra el tráfico. Los bloqueos siguen activos.".into(), "Reanudar", "pause", json!({"On": false})))
             } else if !s.err.is_empty() {
                 Some((format!("No se miden los datos: {}. Solo se ven las conexiones abiertas.", s.err), "", "", Value::Null))
             } else {
@@ -778,7 +784,7 @@ impl Ui {
                     if b("Ajustes", k.ink) {
                         self.ir(Vista::Ajustes);
                     }
-                    if b(if self.s.paused { "Reanudar la captura" } else { "Pausar la captura" }, k.ink) {
+                    if b(if self.s.paused { "Reanudar la vigilancia" } else { "Pausar la vigilancia" }, k.ink) {
                         self.hacer(Acc::Pedir("pause", json!({"On": !self.s.paused}), String::new()));
                     }
                     if !self.s.cut && b("Cortar internet", k.cut) {
@@ -855,19 +861,19 @@ impl Ui {
         ui.horizontal(|ui| {
             ui.set_height(56.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if tips > 0 && ui.add(Button::new(RichText::new("Protegerme").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(124.0, 38.0))).clicked() {
+                if tips > 0 && ui.add(Button::new(RichText::new("Ver qué bloquear").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(150.0, 38.0))).clicked() {
                     self.ir(Vista::Proteccion);
                 }
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(neg(if trk == 0 { "Ningún rastreador esta semana".to_string() } else { format!("{} a rastreadores esta semana", bytes(trk)) }, 22.0));
-                    ui.colored_label(k.dim, match tips { 0 => "No hay nada más que recomendarte.".to_string(), 1 => "Hay 1 cosa que puedes cortar.".into(), n => format!("Hay {n} cosas que puedes cortar.") });
+                    ui.label(neg(if trk == 0 { "Sin envíos a rastreadores esta semana".to_string() } else { format!("{} enviados a rastreadores esta semana", bytes(trk)) }, 22.0));
+                    ui.colored_label(k.dim, match tips { 0 => "No hay recomendaciones pendientes.".to_string(), 1 => "Hay 1 recomendación para reducirlos.".into(), n => format!("Hay {n} recomendaciones para reducirlos.") });
                 });
             });
         });
         ui.add_space(6.0);
         let h = self.s.today;
-        self.cifras(ui, 17.0, &[("Datos de hoy", bytes(h.down + h.up), String::new()), ("A rastreadores hoy", bytes(h.trk), String::new()), ("Bloqueados hoy", num(h.cut), String::new())]);
+        self.cifras(ui, 17.0, &[("Datos de hoy", bytes(h.down + h.up), String::new()), ("A rastreadores hoy", bytes(h.trk), String::new()), ("Intentos bloqueados hoy", num(h.cut), String::new())]);
         ui.add_space(6.0);
         let (r, _) = ui.allocate_exact_size(vec2(w, 104.0), Sense::hover());
         self.caja(ui, r, Margin::symmetric(18, 10), |u| {
@@ -886,7 +892,11 @@ impl Ui {
             ui.label(neg("Aplicaciones", 15.0));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(10.0);
-                Self::buscar(ui, &mut self.q[0], "Buscar", 150.0)
+                Self::buscar(ui, &mut self.q[0], "Buscar", 150.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add_space(4.0);
+                    ui.add(Label::new(RichText::new("Apaga una para dejarla sin internet").size(12.5).color(self.k.dim)).truncate())
+                });
             });
         });
     }
@@ -901,13 +911,13 @@ impl Ui {
         let mut acc = None;
         let l = &self.semana.trackers;
         if l.is_empty() {
-            ui.colored_label(k.dim, "Nadie esta semana.");
+            ui.colored_label(k.dim, "No se ha visto ningún rastreador esta semana.");
         }
         let max = l.first().map_or(1, |x| x.v).max(1) as f32;
         ui.spacing_mut().item_spacing.y = 0.0;
         for x in l {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-            let wb = 84.0;
+            let wb = 100.0;
             let p = ui.painter_at(r);
             let c = if x.blocked { k.dim } else { k.tele };
             p.text(r.left_top() + vec2(0.0, 14.0), Align2::LEFT_CENTER, &x.n, FontId::proportional(14.0), if x.blocked { k.dim } else { k.ink });
@@ -916,8 +926,8 @@ impl Ui {
             resp.on_hover_text_at_pointer(x.doms.iter().take(10).cloned().collect::<Vec<_>>().join("\n"));
             let mut u = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.right() - wb, r.top()), r.max)).id_salt(&x.n).layout(Layout::right_to_left(Align::Center)));
             if self.boton_bloqueo(&mut u, x.blocked) && self.ocupado == 0 {
-                let a = Acc::Pedir("blockowner", json!({"Value": x.n, "On": !x.blocked}), if x.blocked { format!("{}: permitido", x.n) } else { format!("Rastreadores de {} bloqueados", x.n) });
-                acc = Some((a, (!x.blocked && !x.effect.is_empty()).then(|| format!("Se bloquearán los rastreadores de {}.\n\n{}\n\nLo puedes deshacer cuando quieras.", x.n, x.effect))));
+                let a = Acc::Pedir("blockowner", json!({"Value": x.n, "On": !x.blocked}), if x.blocked { format!("Rastreadores de {} desbloqueados", x.n) } else { format!("Rastreadores de {} bloqueados", x.n) });
+                acc = Some((a, (!x.blocked && !x.effect.is_empty()).then(|| format!("Se bloquearán los rastreadores de {}.\n\n{}\n\nSe puede deshacer.", x.n, x.effect))));
             }
         }
         match acc {
@@ -931,7 +941,7 @@ impl Ui {
             ui.label(neg("Actividad reciente", 15.0));
         });
         if self.s.events.is_empty() {
-            ui.colored_label(k.dim, "Sin novedades.");
+            ui.colored_label(k.dim, "Todavía no hay actividad.");
         }
         for e in self.s.events.iter().take(5) {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::hover());
@@ -952,7 +962,7 @@ impl Ui {
         l.sort_by(|a, b| (b.down + b.up).cmp(&(a.down + a.up)).then_with(|| a.id.cmp(&b.id)));
         if l.is_empty() {
             ui.add_space(20.0);
-            ui.colored_label(k.dim, if self.q[0].is_empty() { "Esperando tráfico…" } else { "Ninguna aplicación coincide." });
+            ui.colored_label(k.dim, if self.q[0].is_empty() { "Esperando tráfico…" } else { "Ninguna aplicación coincide con la búsqueda." });
             return;
         }
         let (mut cambio, mut abre) = (None, None);
@@ -974,12 +984,12 @@ impl Ui {
                 }
                 ui.add_space(14.0);
                 let v = a.rd + a.ru;
-                let (t, c) = if a.blocked { ("Sin internet".to_string(), k.cut) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
+                let (t, c) = if a.blocked { ("Sin internet".to_string(), k.dim) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
                 ui.allocate_ui_with_layout(vec2(86.0, 46.0), Layout::right_to_left(Align::Center), |ui| {
                     ui.set_min_width(86.0);
                     ui.colored_label(c, t)
                 });
-                if a.trk > 0 && !a.blocked {
+                if a.trk > 0 && !a.quiet && !a.blocked {
                     ui.label(RichText::new("Te rastrea").size(12.5).color(k.tele));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(RichText::new(&a.name).size(14.0)).truncate()));
@@ -1016,10 +1026,10 @@ impl Ui {
             });
         });
         ui.add_space(4.0);
-        if ui.button(if a.blocked { RichText::new("Permitir internet") } else { RichText::new("Bloquear internet").color(k.cut) }).clicked() {
+        if ui.button(if a.blocked { RichText::new("Devolver internet") } else { RichText::new("Quitar internet").color(k.cut) }).clicked() {
             self.bloquear("app", &a.id, !a.blocked);
         }
-        if a.blocked && ui.button("Permitir 10 minutos").clicked() {
+        if a.blocked && ui.button("Devolver internet 10 minutos").clicked() {
             self.un_rato("app", &a.id);
         }
         ui.add_space(8.0);
@@ -1028,7 +1038,7 @@ impl Ui {
         ui.allocate_ui(vec2(ui.available_width(), 84.0), |ui| g::linea(ui, "detalle_linea", "Bajada", self.spark.get(&a.id).unwrap_or(&vacio), 1, 120.0, k.down, &self.s, &k));
         ui.add_space(8.0);
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(neg("Con quién se comunica", 14.0));
+            ui.label(neg("Destinos", 14.0));
             let mut m: HashMap<&str, (u64, &str)> = HashMap::new();
             for f in self.flows.iter().filter(|f| f.app == a.id) {
                 let e = m.entry(if f.dom.is_empty() { &f.ip } else { &f.dom }).or_insert((0, &f.cat));
@@ -1060,7 +1070,7 @@ impl Ui {
                     ("Bajada", format!("{}, {} en total", ps(a.rd), bytes(a.down))),
                     ("Subida", format!("{}, {} en total", ps(a.ru), bytes(a.up))),
                     ("A rastreadores", bytes(a.trk)),
-                    ("Vista desde", format!("{dia}, {:02}:{:02}", t / 3600 % 24, t / 60 % 60)),
+                    ("Primera vez", format!("{dia}, {:02}:{:02}", t / 3600 % 24, t / 60 % 60)),
                     ("Archivo", a.path.clone()),
                 ] {
                     ui.vertical(|ui| {
@@ -1168,10 +1178,11 @@ impl Ui {
             (if desc { o.reverse() } else { o }).then_with(|| (&a.app, &a.dom, &a.ip).cmp(&(&b.app, &b.dom, &b.ip)))
         });
         let bl: std::collections::HashSet<String> = self.doms.iter().filter(|d| d.blocked).map(|d| d.dom.clone()).chain(self.prot.ips.iter().cloned()).collect();
-        let cols = [("Aplicación", 190.0, false), ("Destino", 280.0, false), ("País", 125.0, false), ("Datos", 90.0, true), ("", 105.0, true)];
+        let cols = [("Aplicación", 190.0, false), ("Destino", 280.0, false), ("País", 125.0, false), ("Datos", 90.0, true), ("", 115.0, true)];
+        let self_vacio = self.q[1].is_empty() && !self.trk;
         self.en_tabla(ui, |s, ui| {
             if l.is_empty() {
-                ui.centered_and_justified(|ui| ui.colored_label(k.dim, "Ninguna conexión coincide."));
+                ui.centered_and_justified(|ui| ui.colored_label(k.dim, if self_vacio { "Esperando conexiones…" } else { "Ninguna conexión coincide con el filtro." }));
                 return;
             }
             let mut acc = None;
@@ -1227,7 +1238,7 @@ impl Ui {
 
     /// Botón discreto: texto gris que se marca al pasar el ratón.
     fn boton_bloqueo(&self, ui: &mut egui::Ui, bloqueado: bool) -> bool {
-        let (t, c) = if bloqueado { ("Permitir", self.k.cut) } else { ("Bloquear", self.k.dim) };
+        let (t, c) = if bloqueado { ("Desbloquear", self.k.cut) } else { ("Bloquear", self.k.dim) };
         ui.scope(|ui| {
             ui.spacing_mut().button_padding = vec2(8.0, 2.0);
             ui.spacing_mut().interact_size.y = 24.0;
@@ -1369,7 +1380,7 @@ impl Ui {
                     ui.label("Tu PC no recibe el tráfico de los demás aparatos, así que para verlo hace falta algo siempre encendido que haga de DNS de la casa, como una Raspberry Pi con AdGuard Home. Cuando lo tengas, conéctalo aquí: verás qué consulta cada aparato y podrás bloquearlo.");
                 });
             } else {
-                ui.label(neg(format!("{}.", self.casa_err), 13.5));
+                ui.label(neg(frase(&self.casa_err), 13.5));
             }
             ui.add_space(6.0);
             for (i, (n, p)) in [("Dirección de AdGuard Home", "192.168.1.5:3000"), ("Usuario", ""), ("Contraseña", "")].iter().enumerate() {
@@ -1425,7 +1436,7 @@ impl Ui {
             ui.label(neg(t, 15.0));
             ui.colored_label(self.k.dim, n);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(Button::new(RichText::new(if ab { "Ocultar" } else { "Ver y editar" }).color(self.k.down)).frame_when_inactive(false)).clicked() {
+                if ui.add(Button::new(RichText::new(if ab { "Ocultar" } else { "Mostrar" }).color(self.k.down)).frame_when_inactive(false)).clicked() {
                     self.abierto = if ab { String::new() } else { id.into() };
                 }
             });
@@ -1454,12 +1465,12 @@ impl Ui {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if seguras > 0 && ui.add_enabled(s.ocupado == 0, Button::new(RichText::new("Activar lo recomendado").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(190.0, 38.0))).clicked() {
                             let l: Vec<String> = consejos.iter().filter(|c| c.safe).map(|c| format!("•  {}", c.title)).collect();
-                            s.preg = Some(Pregunta { texto: format!("Se aplicará esto:\n\n{}\n\nLo puedes deshacer cuando quieras.", l.join("\n")), boton: "Activar", acc: Acc::Pedir("followall", Value::Null, "Protección activada".into()) });
+                            s.preg = Some(Pregunta { texto: format!("Se activará lo siguiente:\n\n{}\n\nSe puede deshacer.", l.join("\n")), boton: "Activar", acc: Acc::Pedir("followall", Value::Null, "Protección activada".into()) });
                         }
                         ui.with_layout(Layout::top_down(Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            ui.label(neg(if consejos.is_empty() { "Todo en orden" } else { "Recomendado para ti" }, 20.0));
-                            ui.colored_label(k.dim, if consejos.is_empty() { "No hay rastreadores sin bloquear en lo que se ha visto esta semana." } else { "Según lo que se ha visto en tu PC esta semana." });
+                            ui.label(neg(if consejos.is_empty() { "Sin recomendaciones pendientes" } else { "Recomendaciones" }, 20.0));
+                            ui.colored_label(k.dim, if consejos.is_empty() { "Todos los rastreadores vistos esta semana están bloqueados." } else { "Basadas en el tráfico de tu PC de esta semana." });
                         });
                     });
                 });
@@ -1474,7 +1485,7 @@ impl Ui {
                                 ui.set_height(50.0);
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui.add_enabled(s.ocupado == 0, Button::new(&x.button)).clicked() {
-                                        acc.push(Acc::Pedir("follow", json!({"ID": x.id}), format!("{}: hecho", x.title)));
+                                        acc.push(Acc::Pedir("follow", json!({"ID": x.id}), format!("Aplicado: {}", x.title)));
                                     }
                                     let b = ui.add(Button::new(RichText::new("Ignorar").size(13.0).color(k.dim)).frame_when_inactive(false));
                                     if b.clicked() {
@@ -1527,7 +1538,7 @@ impl Ui {
                 l.extend(p.doms.iter().map(|d| ("domain", d.clone(), d.clone(), int(veces(d)), true)));
                 l.extend(p.ips.iter().map(|d| ("ip", d.clone(), d.clone(), String::new(), true)));
                 l.extend(doms.iter().filter(|d| d.blocked && !p.doms.contains(&d.dom)).map(|d| ("domain", d.dom.clone(), d.dom.clone(), int(d.cut), true)));
-                l.extend(p.allow.iter().filter(|d| !p.temps.iter().any(|t| t.value == **d)).map(|d| ("domain", d.clone(), d.clone(), "Permitido por ti".to_string(), false)));
+                l.extend(p.allow.iter().filter(|d| !p.temps.iter().any(|t| t.value == **d)).map(|d| ("domain", d.clone(), d.clone(), "Desbloqueado por ti".to_string(), false)));
                 let ab = s.abierto == "bloqueos";
                 let n = l.iter().filter(|x| x.4).count();
                 s.seccion(ui, "Bloqueos", &match n { 0 => "ninguno".to_string(), n => n.to_string() }, ab, "bloqueos");
@@ -1541,7 +1552,7 @@ impl Ui {
                                     if ui.add(Button::new(RichText::new("Bloquear ya").size(13.0).color(k.down)).frame_when_inactive(false)).clicked() {
                                         acc.push(Acc::Pedir("block", json!({"Kind": t.kind, "Value": t.value, "On": true}), "Bloqueado".into()));
                                     }
-                                    ui.colored_label(k.dim, format!("Permitido {} min más", t.left));
+                                    ui.colored_label(k.dim, format!("Desbloqueado {} min más", t.left));
                                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&t.name).truncate()));
                                 });
                             });
@@ -1553,7 +1564,7 @@ impl Ui {
                                     if s.boton_bloqueo(ui, *b) {
                                         blq = Some((kd, v.clone(), !b));
                                     }
-                                    if *b && ui.add(Button::new(RichText::new("Permitir 10 min").size(13.0).color(k.dim)).frame_when_inactive(false)).on_hover_text("Después se vuelve a bloquear solo.").clicked() {
+                                    if *b && ui.add(Button::new(RichText::new("Desbloquear 10 min").size(13.0).color(k.dim)).frame_when_inactive(false)).on_hover_text("Pasado ese tiempo se vuelve a bloquear.").clicked() {
                                         rato = Some((*kd, v.clone()));
                                     }
                                     ui.colored_label(k.dim, x);
@@ -1577,7 +1588,7 @@ impl Ui {
                     if ui.add(Button::new(RichText::new("Deshacer todos los cambios").color(k.dim)).frame_when_inactive(false)).clicked() {
                         s.preg = Some(Pregunta { texto: "Se quitarán todos los bloqueos y Windows volverá a los valores que tenía antes de usar el programa. El historial se conserva.".into(), boton: "Deshacer todo", acc: Acc::Revertir });
                     }
-                    if p.ignored > 0 && ui.add(Button::new(RichText::new(format!("Recuperar {} ignoradas", p.ignored)).color(k.dim)).frame_when_inactive(false)).clicked() {
+                    if p.ignored > 0 && ui.add(Button::new(RichText::new(format!("Mostrar las ignoradas ({})", p.ignored)).color(k.dim)).frame_when_inactive(false)).clicked() {
                         acc.push(Acc::Pedir("unignore", Value::Null, String::new()));
                     }
                 });
@@ -1600,6 +1611,24 @@ impl Ui {
 
     // ---------- Ajustes ----------
 
+    fn ajuste(&self, ui: &mut egui::Ui, t: &str, d: &str, on: bool) -> bool {
+        let mut cambia = false;
+        ui.horizontal(|ui| {
+            ui.set_height(56.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                cambia = self.interruptor(ui, on, t);
+                ui.add_space(16.0);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add_space(9.0);
+                    ui.label(RichText::new(t).size(14.0));
+                    ui.add(Label::new(RichText::new(d).size(12.5).color(self.k.dim)).truncate()).on_hover_text(d);
+                });
+            });
+        });
+        cambia
+    }
+
     fn ajustes(&mut self, ui: &mut egui::Ui) {
         let k = self.k;
         let mut acc = None;
@@ -1612,16 +1641,16 @@ impl Ui {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, t, d, on) in [
-                    ("autostart", "Arrancar con Windows", "Copia el programa a Archivos de programa y lo inicia sin ventana.", st),
-                    ("background", "Seguir vigilando al cerrar la ventana", "Solo queda la captura. Para volver a ver la ventana, pulsa el icono junto al reloj.", bg),
-                    ("notify", "Avisos de Windows", "Cuando una aplicación se conecta por primera vez o algo desactiva tus protecciones.", nt),
-                    ("autofix", "Reactivar las protecciones si Windows las quita", "Alguna actualización de Windows puede deshacerlas. Se comprueba al arrancar y cada 6 horas.", af),
+                    ("autostart", "Arrancar con Windows", "Se copia a Archivos de programa y se inicia sin ventana.", st),
+                    ("background", "Seguir vigilando al cerrar la ventana", "Para volver a abrirla, pulsa el icono junto al reloj.", bg),
+                    ("notify", "Avisos de Windows", "Cuando una aplicación se conecta por primera vez o se desactiva una protección.", nt),
+                    ("autofix", "Reactivar las protecciones si Windows las quita", "Se comprueba al arrancar y cada 6 horas.", af),
                 ] {
-                    if s.opcion(ui, i, t, d, &[], on, "") {
+                    if s.ajuste(ui, t, d, on) {
                         acc = Some(Acc::Pedir("setting", json!({"ID": i, "On": !on}), if on { "Desactivado" } else { "Activado" }.into()));
                     }
                 }
-                if s.opcion(ui, "tema", "Tema oscuro", "Cambia los colores de la ventana.", &[], k.dark, "") {
+                if s.ajuste(ui, "Tema oscuro", "Si lo apagas, la ventana usa fondo claro.", k.dark) {
                     s.k = if k.dark { CLARO } else { OSCURO };
                     s.estilo();
                     s.mapa = None;
@@ -1630,7 +1659,7 @@ impl Ui {
             });
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(s.ocupado == 0, Button::new("Comprobar protecciones")).clicked() {
+                if ui.add_enabled(s.ocupado == 0, Button::new("Comprobar las protecciones")).clicked() {
                     s.pedir("check", Value::Null, Fin::Texto);
                 }
                 if ui.button("Exportar conexiones a CSV").clicked() {
@@ -1693,6 +1722,8 @@ impl Ui {
             } else {
             self.caja(ui, rl, Margin::symmetric(14, 10), |u| {
                 self.titulo(u, "Países", |_| {});
+                u.small(RichText::new("Pulsa uno para ver sus destinos").color(k.dim));
+                u.add_space(4.0);
                 if self.zonas.is_empty() {
                     u.colored_label(k.dim, "Todavía no hay tráfico de este periodo.");
                 }
@@ -1729,7 +1760,7 @@ impl Ui {
         let i = self.pais.unwrap_or(0);
         self.caja(ui, r, Margin::symmetric(14, 10), |u| {
             self.titulo(u, mapa::nombre(i), |ui| {
-                fuera |= ui.add(Button::new(RichText::new("Ver todos").color(k.down)).frame_when_inactive(false)).clicked();
+                fuera |= ui.add(Button::new(RichText::new("Ver todos los países").color(k.down)).frame_when_inactive(false)).clicked();
             });
             if let Some(z) = self.zonas.iter().find(|z| z.i == i) {
                 u.small(RichText::new(format!("{} de bajada, {} de subida", bytes(z.down), bytes(z.up))).color(k.dim));
