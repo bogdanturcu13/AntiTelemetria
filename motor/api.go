@@ -68,6 +68,8 @@ func at_start(demo C.int) *C.char {
 	e.run()
 	if !e.demo {
 		go e.watch()
+		go e.refreshAutostart()
+		go e.updates()
 	}
 	return C.CString("")
 }
@@ -222,15 +224,35 @@ func api(name string, b req) (any, error) {
 		defer e.mu.Unlock()
 		switch b.ID {
 		case "autostart":
-			e.st.Autostart = b.On
+			e.st.Autostart, e.st.AutoVer = b.On, version
 		case "background":
 			e.st.Background = b.On
 		case "autofix":
 			e.st.AutoFix = b.On
 		case "notify":
 			e.st.NoNotify = !b.On
+		case "updates":
+			e.st.NoUpdates = !b.On
+			if !b.On {
+				e.latest = ""
+			}
 		}
 		return nil, e.save()
+	case "update":
+		if e.demo {
+			return map[string]string{"text": "La demostración no busca actualizaciones."}, nil
+		}
+		if err := e.checkUpdate(); err != nil {
+			return nil, err
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.latest == "" {
+			return map[string]string{"text": "Tienes la última versión."}, nil
+		}
+		return map[string]string{"text": "Hay una versión nueva: la " + e.latest + "."}, nil
+	case "getupdate":
+		return nil, e.openUpdate()
 	case "homeconnect":
 		return nil, e.homeConnect(b.URL, b.User, b.Pass)
 	case "homeforget":
@@ -285,7 +307,7 @@ func (e *Engine) snap() any {
 	_, tz := now.Zone()
 	return map[string]any{"t": ms, "tz": tz, "rd": e.rd, "ru": e.ru, "rt": e.rt, "ncut": e.total.Cut, "apps": apps, "flows": fl, "cuts": cuts,
 		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": e.st.Background,
-		"drift": e.drift, "tips": e.tips, "today": e.today(now)}
+		"drift": e.drift, "tips": e.tips, "update": e.latest, "version": version, "today": e.today(now)}
 }
 
 // quietApps da las aplicaciones cuyos rastreadores vistos están todos bloqueados.
@@ -477,7 +499,7 @@ func (e *Engine) protection() any {
 	sort.Slice(temps, func(i, j int) bool { return temps[i].Name < temps[j].Name })
 	return map[string]any{"items": l, "temps": temps, "apps": apps, "doms": keys(e.st.BlockDoms), "ips": keys(e.st.BlockIPs), "allow": keys(e.st.AllowDoms),
 		"background": e.st.Background, "autostart": e.st.Autostart, "old": oldBackup(),
-		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "checked": e.checked, "ignored": len(e.st.Ignored)}
+		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "updates": !e.st.NoUpdates, "checked": e.checked, "ignored": len(e.st.Ignored)}
 }
 
 func (e *Engine) icon(id string) *rgba {

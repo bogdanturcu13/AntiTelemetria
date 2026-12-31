@@ -122,3 +122,14 @@ func TestRealProtect(t *testing.T) {
 		}
 	}
 }
+
+// Pregunta de verdad a GitHub.
+func TestRealUpdate(t *testing.T) {
+	if os.Getenv("AT_REAL") == "" {
+		t.Skip()
+	}
+	v, err := lastVersion()
+	if err != nil || newer("1.0.1", v) {
+		t.Fatal(v, err)
+	}
+}

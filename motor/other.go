@@ -24,6 +24,7 @@ func isAdmin() bool                        { return true }
 func dataDir() string                      { return filepath.Join(os.TempDir(), "at-data") }
 func oldBackup() bool                      { return false }
 func setAutostart(bool) error              { return nil }
+func openURL(string) error                 { return nil }
 func protectBackup(string) ([]byte, error) { return []byte("{}"), nil }
 func protectApply(string) error            { return nil }
 func protectRevert(string, []byte) error   { return nil }

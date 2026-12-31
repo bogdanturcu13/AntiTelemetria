@@ -434,4 +434,9 @@ func setAutostart(on bool) error {
 	return err
 }
 
+// openURL abre una página a través del Explorador, para que el navegador no herede los permisos de administrador.
+func openURL(u string) error {
+	return exec.Command(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), u).Start()
+}
+
 func arpTable() (string, error) { return sysCmd("arp.exe", "-a") }

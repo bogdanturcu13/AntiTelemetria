@@ -107,6 +107,8 @@ type State struct {
 	NoNotify   bool                       `json:"noNotify"`
 	Background bool                       `json:"background"`
 	Autostart  bool                       `json:"autostart"`
+	AutoVer    string                     `json:"autoVer"` // versión de la copia que arranca con Windows
+	NoUpdates  bool                       `json:"noUpdates"`
 	Events     []Event                    `json:"events"`
 	Temp       map[string]temp            `json:"temp"`   // permitido durante un rato
 	Dst        map[string][2]int32        `json:"dst"`    // aplicación|sitio -> primer y último día
@@ -143,6 +145,7 @@ type Engine struct {
 	checked  int64
 	tips     int
 	notices  chan notice
+	latest   string // versión nueva disponible
 }
 
 func newEngine(dir string) (*Engine, error) {
