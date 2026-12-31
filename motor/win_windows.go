@@ -424,9 +424,10 @@ func isAdmin() bool {
 	return r != 0
 }
 
-func dataDir() string { return filepath.Join(os.Getenv("ProgramData"), "AntiTelemetria", "app") }
+func dataDir() string    { return filepath.Join(os.Getenv("ProgramData"), "Chivato", "app") }
+func oldDataDir() string { return filepath.Join(os.Getenv("ProgramData"), oldName, "app") }
 func oldBackup() bool {
-	_, err := os.Stat(filepath.Join(os.Getenv("ProgramData"), "AntiTelemetria", "backup.json"))
+	_, err := os.Stat(filepath.Join(os.Getenv("ProgramData"), oldName, "backup.json"))
 	return err == nil
 }
 
@@ -434,7 +435,7 @@ var showEvt uintptr
 
 // alreadyRunning avisa a la copia que ya está abierta para que muestre su ventana.
 func alreadyRunning() bool {
-	h, _, err := k32.NewProc("CreateEventW").Call(0, 0, 0, uintptr(unsafe.Pointer(u16("AntiTelemetriaMostrar"))))
+	h, _, err := k32.NewProc("CreateEventW").Call(0, 0, 0, uintptr(unsafe.Pointer(u16("ChivatoMostrar"))))
 	showEvt = h
 	if h != 0 && err == syscall.ERROR_ALREADY_EXISTS {
 		k32.NewProc("SetEvent").Call(h)
@@ -448,9 +449,17 @@ const quitMsg, quitOK = 0x8000 + 9, 0x4154
 
 // closeOthers cierra las demás copias abiertas, con ventana o en segundo plano, y espera a que terminen.
 func closeOthers() {
+	closeNamed(appName)
+	closeNamed(oldName)
+}
+
+// closeOld cierra AntiTelemetria: las dos a la vez se pisarían los bloqueos.
+func closeOld() { closeNamed(oldName) }
+
+func closeNamed(name string) {
 	find := u32.NewProc("FindWindowExW")
-	class := uintptr(unsafe.Pointer(u16("AntiTelemetriaBandeja")))
-	title := uintptr(unsafe.Pointer(u16("AntiTelemetria")))
+	class := uintptr(unsafe.Pointer(u16(name + "Bandeja")))
+	title := uintptr(unsafe.Pointer(u16(name)))
 	for i := 0; i < 8; i++ {
 		h, _, _ := find.Call(0, 0, class, 0)
 		if h == 0 {
@@ -496,16 +505,15 @@ func waitShow() {
 // setAutostart copia el programa a Archivos de programa (donde solo escribe un
 // administrador) y crea una tarea de inicio de sesión con esa copia.
 func setAutostart(on bool) error {
-	const tn = "AntiTelemetria inicio"
+	const tn = appName + " inicio"
 	if !on {
-		_, err := sysCmd("schtasks.exe", `/Delete /F /TN "`+tn+`"`)
-		return err
+		return delTask(tn)
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	dst := filepath.Join(os.Getenv("ProgramFiles"), "AntiTelemetria", "AntiTelemetria.exe")
+	dst := filepath.Join(os.Getenv("ProgramFiles"), "Chivato", "Chivato.exe")
 	if !strings.EqualFold(self, dst) {
 		b, err := os.ReadFile(self)
 		if err != nil {
@@ -520,6 +528,34 @@ func setAutostart(on bool) error {
 	}
 	_, err = sysCmd("schtasks.exe", `/Create /F /SC ONLOGON /RL HIGHEST /TN "`+tn+`" /TR "\"`+dst+`\" --fondo"`)
 	return err
+}
+
+func delTask(tn string) error {
+	_, err := sysCmd("schtasks.exe", `/Delete /F /TN "`+tn+`"`)
+	return err
+}
+
+// renameAutostart cambia la tarea de inicio con el nombre anterior por la nueva.
+func renameAutostart(on bool) error {
+	old := oldName + " inicio"
+	if _, err := sysCmd("schtasks.exe", `/Query /TN "`+old+`"`); err != nil {
+		return nil
+	}
+	if on {
+		if err := setAutostart(true); err != nil {
+			return err
+		}
+	}
+	if err := delTask(old); err != nil {
+		return err
+	}
+	// La copia que abría esa tarea. Si está instalada, la quita el instalador.
+	dir := filepath.Join(os.Getenv("ProgramFiles"), oldName)
+	if _, err := os.Stat(filepath.Join(dir, "unins000.exe")); err != nil {
+		os.Remove(filepath.Join(dir, oldName+".exe"))
+		os.Remove(dir) // solo si queda vacía
+	}
+	return nil
 }
 
 // openURL abre una página a través del Explorador, para que el navegador no herede los permisos de administrador.

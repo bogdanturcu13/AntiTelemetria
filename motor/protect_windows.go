@@ -5,8 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"unicode/utf16"
@@ -165,14 +163,8 @@ func protectBackup(id string) ([]byte, error) {
 }
 
 func protFW(p *prot, on bool) (errs []string) {
-	sys := filepath.Join(os.Getenv("SystemRoot"), "System32")
-	if p.fwSvc != "" {
-		if err := fwApp(ruleName("protección", p.fwSvc), filepath.Join(sys, "svchost.exe"), p.fwSvc, on); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-	for _, x := range p.exes {
-		if err := fwApp(ruleName("protección", x), filepath.Join(sys, x), "", on); err != nil {
+	for _, r := range p.rules() {
+		if err := fwApp(r.name, r.path, r.svc, on); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}

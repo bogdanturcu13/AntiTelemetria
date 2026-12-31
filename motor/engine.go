@@ -112,6 +112,7 @@ type State struct {
 	Autostart  bool                       `json:"autostart"`
 	AutoVer    string                     `json:"autoVer"` // versión de la copia que arranca con Windows
 	NoUpdates  bool                       `json:"noUpdates"`
+	Renamed    bool                       `json:"renamed"` // ya no queda nada con el nombre anterior
 	Events     []Event                    `json:"events"`
 	Temp       map[string]temp            `json:"temp"`   // permitido durante un rato
 	Dst        map[string][2]int32        `json:"dst"`    // aplicación|sitio -> primer y último día
@@ -629,7 +630,7 @@ func (e *Engine) sys(f func() error) error {
 	return f()
 }
 
-func ruleName(kind, v string) string { return "AntiTelemetria " + kind + ": " + v }
+func ruleName(kind, v string) string { return appName + " " + kind + ": " + v }
 
 var vitalSvc = map[string]bool{"dnscache": true, "dhcp": true, "nlasvc": true, "bfe": true, "mpssvc": true}
 
@@ -760,16 +761,20 @@ func (e *Engine) SetTrackers(on bool) error {
 	return e.save()
 }
 
-const hStart, hEnd = "# >>> AntiTelemetria app >>>", "# <<< AntiTelemetria app <<<"
+const hStart, hEnd = "# >>> Chivato >>>", "# <<< Chivato <<<"
 
 // rewriteHosts quita nuestro bloque y, si hay dominios, lo añade al final. No toca nada más.
 func rewriteHosts(old string, doms []string) (string, error) {
-	if i := strings.Index(old, hStart); i >= 0 {
-		j := strings.Index(old, hEnd)
-		if j < i {
-			return "", fmt.Errorf("el bloque de AntiTelemetria en el archivo hosts está incompleto; revísalo a mano")
+	for _, m := range [][2]string{{hStart, hEnd}, {oldStart, oldEnd}} {
+		i := strings.Index(old, m[0])
+		if i < 0 {
+			continue
 		}
-		rest := strings.TrimPrefix(old[j+len(hEnd):], "\r\n")
+		j := strings.Index(old, m[1])
+		if j < i {
+			return "", fmt.Errorf("el bloque de Chivato en el archivo hosts está incompleto; revísalo a mano")
+		}
+		rest := strings.TrimPrefix(old[j+len(m[1]):], "\r\n")
 		old = strings.TrimSuffix(old[:i], "\r\n") + rest
 	}
 	if len(doms) == 0 {
