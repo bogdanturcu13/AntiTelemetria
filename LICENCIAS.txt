@@ -1,4 +1,4 @@
-Bibliotecas incluidas en AntiTelemetria.exe y su licencia.
+Bibliotecas incluidas en Chivato.exe y su licencia.
 Los textos completos están en https://crates.io/crates/NOMBRE
 
 País de cada IP: ip-location-db (geo-whois-asn-country), con datos de NRO (https://www.nro.net), CC BY 4.0, convertidos a un formato compacto

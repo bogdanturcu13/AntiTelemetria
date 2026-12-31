@@ -1,15 +1,9 @@
-**Ahora se instala como un programa normal.** El instalador la pone en Archivos de programa, con acceso en el menú Inicio y en la lista de aplicaciones de Windows, desde donde se desinstala. Al desinstalarla puedes quitar también los bloqueos y dejar Windows como estaba.
+**AntiTelemetria ahora se llama Chivato.** Hace lo mismo que antes: te chiva a dónde envían datos tus programas y te deja bloquearlo.
 
-**Al cerrar la ventana sigue vigilando en segundo plano.** Antes venía desactivado y cerrar la ventana cerraba el programa.
+**Si ya la tenías,** abre `Chivato-Instalador.exe`. Sustituye a AntiTelemetria y conserva los ajustes, los bloqueos, el historial y las copias para deshacer los cambios. También cambia el nombre en el menú Inicio, el Firewall y el arranque con Windows.
 
-- Para volver a verla, pulsa el icono junto al reloj. Puede estar dentro de la flecha **^**.
-- Para cerrarla del todo: botón derecho en el icono > **Cerrar programa**.
-- Si prefieres lo de antes: **Más > Ajustes > Seguir vigilando al cerrar la ventana**.
+AntiTelemetria 1.3.0 y anteriores no avisan de esta versión: el repositorio ha cambiado de dirección. Hay que descargarla una vez a mano; las siguientes ya las avisa Chivato.
 
-**Cada aplicación sale con su logotipo,** también las de la Microsoft Store y los programas auxiliares. Antes algunas mostraban solo una letra.
+`Chivato.exe` funciona sin instalar. Ninguno de los dos está firmado, así que Windows puede avisar la primera vez.
 
-**Si ya la usabas,** abre `AntiTelemetria-Instalador.exe`: cierra la versión anterior y conserva los ajustes, los bloqueos y el historial. Después puedes borrar el `.exe` antiguo.
-
-`AntiTelemetria.exe` sigue disponible para usarla sin instalar. Ninguno de los dos está firmado, así que Windows puede avisar la primera vez.
-
-**Comprobar la descarga:** `gh attestation verify AntiTelemetria-Instalador.exe --repo bogdanturcu13/AntiTelemetria`, o compara la suma con `SHA256SUMS.txt`.
+**Comprobar la descarga:** `gh attestation verify Chivato-Instalador.exe --repo bogdanturcu13/Chivato`, o compara la suma con `SHA256SUMS.txt`.

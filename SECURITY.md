@@ -1,6 +1,6 @@
 # Seguridad
 
-AntiTelemetria se ejecuta como administrador y cambia ajustes de Windows, así que los avisos de seguridad se toman en serio.
+Chivato se ejecuta como administrador y cambia ajustes de Windows, así que los avisos de seguridad se toman en serio.
 
 ## Avisar de una vulnerabilidad
 
