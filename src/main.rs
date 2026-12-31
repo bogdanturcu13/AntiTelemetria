@@ -106,7 +106,7 @@ impl Programa {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("AntiTelemetria")
+            .with_title("Chivato")
             .with_inner_size(winit::dpi::LogicalSize::new(1080.0, 780.0))
             .with_min_inner_size(winit::dpi::LogicalSize::new(720.0, 520.0))
             .with_window_icon(Icon::from_rgba(ICONO.to_vec(), 64, 64).ok());
@@ -220,7 +220,7 @@ impl ApplicationHandler<Aviso> for Programa {
                     self.reloj.send(Reloj::Marcha(false)).ok();
                     self.ultimo = self.v.take().map(|v| v.ui.memoria());
                     if let Some(t) = motor::pedir("closed", serde_json::Value::Null).ok().and_then(|r| r["text"].as_str().map(String::from)) {
-                        bandeja::avisar("AntiTelemetria sigue abierta", &t);
+                        bandeja::avisar("Chivato sigue abierto", &t);
                     }
                     motor::recortar_memoria();
                 } else {
@@ -263,7 +263,7 @@ fn main() {
     solo_system32();
     let args: Vec<String> = std::env::args().collect();
     let has = |a: &str| args.iter().any(|x| x == a);
-    if let Some(o) = args.get(1).filter(|a| ["--cerrar", "--arranque", "--desinstalar", "--desinstalar-sin-deshacer"].contains(&a.as_str())) {
+    if let Some(o) = args.get(1).filter(|a| ["--cerrar", "--arranque", "--migrar", "--desinstalar", "--desinstalar-sin-deshacer"].contains(&a.as_str())) {
         let e = motor::orden(o);
         if !e.is_empty() {
             eprintln!("{e}");
