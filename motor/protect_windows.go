@@ -274,7 +274,14 @@ func protectRevert(id string, bak []byte) error {
 		}
 		if _, err := sysCmd("sc.exe", "config "+s+" start= "+mode); err != nil {
 			errs = append(errs, err.Error())
-		} else if v.Running {
+			continue
+		}
+		if v.Delayed == 1 && v.Start != 2 { // sc.exe solo guarda este valor en los de inicio automático
+			if err := regSet("HKLM", `SYSTEM\CurrentControlSet\Services\`+s, "DelayedAutostart", raw(1)); err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+		if v.Running {
 			sysCmd("sc.exe", "start "+s)
 		}
 	}

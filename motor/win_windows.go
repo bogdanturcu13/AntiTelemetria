@@ -42,7 +42,42 @@ var (
 	procCache = map[uint32]procEntry{}
 	svcByPID  = map[uint32][]string{}
 	descCache = map[string]string{}
+	startPath = map[uint32]string{} // programa con el que arrancó cada proceso
+	drives    = map[string]string{} // \Device\HarddiskVolume3 -> C:
 )
+
+func procStarted(pid uint32, path string) {
+	procMu.Lock()
+	defer procMu.Unlock()
+	delete(procCache, pid) // Windows reutiliza los números de proceso
+	if len(startPath) > 5000 {
+		startPath = map[uint32]string{}
+	}
+	startPath[pid] = path
+}
+
+// dosPath pasa \Device\HarddiskVolume3\x.exe a C:\x.exe.
+func dosPath(nt string) string {
+	for try := 0; try < 2; try++ {
+		for dev, l := range drives {
+			if len(nt) > len(dev) && nt[len(dev)] == '\\' && strings.EqualFold(nt[:len(dev)], dev) {
+				return l + nt[len(dev):]
+			}
+		}
+		if try == 0 {
+			m := map[string]string{}
+			buf := make([]uint16, 512)
+			for c := 'A'; c <= 'Z'; c++ {
+				l := string(c) + ":"
+				if n, _, _ := k32.NewProc("QueryDosDeviceW").Call(uintptr(unsafe.Pointer(u16(l))), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n != 0 {
+					m[syscall.UTF16ToString(buf)] = l
+				}
+			}
+			drives = m
+		}
+	}
+	return ""
+}
 
 func procOf(pid uint32) Proc {
 	procMu.Lock()
@@ -58,8 +93,10 @@ func procOf(pid uint32) Proc {
 	default:
 		h, err := syscall.OpenProcess(0x1000, false, pid)
 		if err != nil {
-			if ok { // el proceso ya ha terminado: se mantiene lo último que se supo
+			if ok && c.p.Path != "desconocido" { // ya ha terminado: se mantiene lo último que se supo
 				p = c.p
+			} else if s := startPath[pid]; s != "" {
+				p = Proc{Name: describe(s), Path: s}
 			}
 			break
 		}

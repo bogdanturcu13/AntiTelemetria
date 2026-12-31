@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"net/netip"
@@ -18,10 +19,11 @@ import (
 const sessionName = "AntiTelemetriaApp"
 
 var (
-	guidNet = syscall.GUID{Data1: 0x7DD42A49, Data2: 0x5329, Data3: 0x4832, Data4: [8]byte{0x8D, 0xFD, 0x43, 0xD9, 0x79, 0x15, 0x3A, 0x88}}
-	guidDNS = syscall.GUID{Data1: 0x1C95126E, Data2: 0x7EEA, Data3: 0x49A9, Data4: [8]byte{0xA3, 0xFE, 0xA3, 0x78, 0xB0, 0x3D, 0xDB, 0x4D}}
-	theE    *Engine
-	selfPID = uint32(syscall.Getpid())
+	guidNet  = syscall.GUID{Data1: 0x7DD42A49, Data2: 0x5329, Data3: 0x4832, Data4: [8]byte{0x8D, 0xFD, 0x43, 0xD9, 0x79, 0x15, 0x3A, 0x88}}
+	guidDNS  = syscall.GUID{Data1: 0x1C95126E, Data2: 0x7EEA, Data3: 0x49A9, Data4: [8]byte{0xA3, 0xFE, 0xA3, 0x78, 0xB0, 0x3D, 0xDB, 0x4D}}
+	guidProc = syscall.GUID{Data1: 0x22FB2CD6, Data2: 0x0E7B, Data3: 0x422B, Data4: [8]byte{0xA0, 0xC7, 0x2F, 0xAD, 0x1F, 0xD0, 0xE7, 0x16}}
+	theE     *Engine
+	selfPID  = uint32(syscall.Getpid())
 )
 
 type traceProps struct {
@@ -113,8 +115,11 @@ func trace() error {
 		return fmt.Errorf("Windows no deja iniciar la captura (%v)", syscall.Errno(r))
 	}
 	defer stopTrace()
-	for _, g := range []*syscall.GUID{&guidNet, &guidDNS} {
-		if r, _, _ := adv.NewProc("EnableTraceEx2").Call(uintptr(h), uintptr(unsafe.Pointer(g)), 1, 4, 0, 0, 0, 0); r != 0 {
+	for _, g := range []struct {
+		id *syscall.GUID
+		kw uintptr
+	}{{&guidProc, 0x10}, {&guidNet, 0}, {&guidDNS, 0}} {
+		if r, _, _ := adv.NewProc("EnableTraceEx2").Call(uintptr(h), uintptr(unsafe.Pointer(g.id)), 1, 4, g.kw, 0, 0, 0); r != 0 {
 			return fmt.Errorf("no se pudo activar una fuente de datos (%v)", syscall.Errno(r))
 		}
 	}
@@ -140,6 +145,10 @@ var eventCB = syscall.NewCallback(func(r *eventRecord) uintptr {
 	switch r.prov {
 	case guidNet:
 		netEvent(r.id, b)
+	case guidProc:
+		if r.id == 1 {
+			procEvent(b)
+		}
 	case guidDNS:
 		if r.id == 3008 && r.pid != selfPID {
 			dnsEvent(r.pid, b)
@@ -147,6 +156,23 @@ var eventCB = syscall.NewCallback(func(r *eventRecord) uintptr {
 	}
 	return 0
 })
+
+// procEvent apunta qué programa abre cada proceso. Los datos de red llegan con un segundo
+// de retraso: sin esto, los programas que duran menos saldrían como desconocidos.
+func procEvent(b []byte) {
+	if len(b) < 8 {
+		return
+	}
+	// La posición de la ruta cambia entre versiones de Windows, pero siempre empieza igual.
+	i := bytes.Index(b, []byte("\\\x00D\x00e\x00v\x00i\x00c\x00e\x00\\\x00"))
+	if i < 0 {
+		return
+	}
+	nt, _ := readStr(b[i:])
+	if p := dosPath(nt); p != "" {
+		procStarted(binary.LittleEndian.Uint32(b), p)
+	}
+}
 
 func netEvent(id uint16, b []byte) {
 	proto, up, v6 := "TCP", false, false

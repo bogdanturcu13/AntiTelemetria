@@ -84,3 +84,19 @@ func TestEvents(t *testing.T) {
 		t.Fatal(len(e.flows))
 	}
 }
+
+func TestDosPath(t *testing.T) {
+	win := os.Getenv("SystemRoot")
+	buf := make([]uint16, 512)
+	if n, _, _ := k32.NewProc("QueryDosDeviceW").Call(uintptr(unsafe.Pointer(u16(win[:2]))), uintptr(unsafe.Pointer(&buf[0])), 512); n == 0 {
+		t.Skip("sin unidades")
+	}
+	b := append([]byte{7, 1, 0, 0, 9, 9, 9, 9, 9}, make([]byte, 40)...)
+	for _, c := range utf16At(&buf[0]) + win[2:] + "\\x.exe\x00otro\x00" {
+		b = append(b, byte(c), 0)
+	}
+	procEvent(b)
+	if p := startPath[263]; p != win+"\\x.exe" {
+		t.Fatalf("%q", p)
+	}
+}
