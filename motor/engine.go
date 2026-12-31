@@ -23,6 +23,7 @@ type App struct {
 	Down    uint64 `json:"down"`
 	Up      uint64 `json:"up"`
 	Trk     uint64 `json:"trk"`
+	Quiet   bool   `json:"quiet"` // rastreaba, pero ya se le han bloqueado todos los rastreadores
 	RD      uint64 `json:"rd"`
 	RU      uint64 `json:"ru"`
 	Conns   int    `json:"conns"`
@@ -663,7 +664,7 @@ func (e *Engine) BlockApp(id string, on bool) error {
 		e.event("block", "Has bloqueado "+name, id)
 	} else {
 		delete(e.st.BlockApps, id)
-		e.event("allow", "Has permitido "+name, id)
+		e.event("allow", "Has desbloqueado "+name, id)
 	}
 	if a != nil {
 		a.Blocked = on

@@ -205,9 +205,9 @@ func api(name string, b req) (any, error) {
 		return nil, e.save()
 	case "check":
 		if len(e.check(false)) == 0 {
-			return map[string]string{"text": "Todo sigue aplicado"}, nil
+			return map[string]string{"text": "Todas las protecciones siguen activas."}, nil
 		}
-		return map[string]string{"text": "Hay protecciones revertidas"}, nil
+		return map[string]string{"text": "Hay protecciones desactivadas. Puedes activarlas desde el aviso de arriba."}, nil
 	case "repair":
 		return nil, e.repair()
 	case "revert":
@@ -257,7 +257,9 @@ func (e *Engine) snap() any {
 	now := time.Now()
 	ms := now.UnixMilli()
 	apps := make([]App, 0, len(e.apps))
+	quiet := e.quietApps()
 	for _, a := range e.apps {
+		a.Quiet = quiet[a.ID]
 		apps = append(apps, *a)
 	}
 	fl := []Flow{}
@@ -284,6 +286,22 @@ func (e *Engine) snap() any {
 	return map[string]any{"t": ms, "tz": tz, "rd": e.rd, "ru": e.ru, "rt": e.rt, "ncut": e.total.Cut, "apps": apps, "flows": fl, "cuts": cuts,
 		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": e.st.Background,
 		"drift": e.drift, "tips": e.tips, "today": e.today(now)}
+}
+
+// quietApps da las aplicaciones cuyos rastreadores vistos están todos bloqueados.
+func (e *Engine) quietApps() map[string]bool {
+	_, win := e.st.Protect["win"]
+	q := map[string]bool{}
+	for _, f := range e.flows {
+		if f.Cat != "tele" && f.Cat != "ads" && f.Cat != "ana" {
+			continue
+		}
+		cut := e.domBlocked(f.Dom) || e.st.BlockIPs[f.IP] || win && strings.HasSuffix(f.App, "|DiagTrack")
+		if v, ok := q[f.App]; !ok || v {
+			q[f.App] = cut
+		}
+	}
+	return q
 }
 
 func (e *Engine) flowList(max int) []Flow {

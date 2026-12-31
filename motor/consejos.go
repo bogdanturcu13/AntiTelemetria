@@ -131,7 +131,7 @@ func (e *Engine) advise() []advice {
 		} else if msN > 0 {
 			why = fmt.Sprintf("Se han visto envíos a %d direcciones de telemetría de Microsoft esta semana.", msN)
 		}
-		add(advice{ID: "prot:win", Title: "Cortar la telemetría de Windows", Why: why, Effect: "Windows Update, Defender y la Store siguen funcionando.", Safe: true, Button: "Activar", Prot: "win", Bytes: max(diag, ms) + 1<<40})
+		add(advice{ID: "prot:win", Title: "Bloquear la telemetría de Windows", Why: why, Effect: "Windows Update, Defender y la Store siguen funcionando.", Safe: true, Button: "Activar", Prot: "win", Bytes: max(diag, ms) + 1<<40})
 	}
 	type group struct {
 		owner, cat string
@@ -193,7 +193,7 @@ func (e *Engine) advise() []advice {
 		if g.n > 0 {
 			why += fmt.Sprintf(": %s esta semana", size(g.n))
 		}
-		a := advice{ID: "dom:" + k, Title: map[string]string{"tele": "Cortar la telemetría de ", "ana": "Cortar el seguimiento de ", "ads": "Cortar la publicidad de "}[g.cat] + g.owner,
+		a := advice{ID: "dom:" + k, Title: map[string]string{"tele": "Bloquear la telemetría de ", "ana": "Bloquear el seguimiento de ", "ads": "Bloquear la publicidad de "}[g.cat] + g.owner,
 			Why: why + ".", Effect: g.effect, Safe: g.effect == "", Button: "Bloquear", Doms: g.doms, Bytes: g.n}
 		if a.Effect == "" {
 			a.Effect = "No se conocen efectos visibles."
@@ -224,7 +224,7 @@ func (e *Engine) advise() []advice {
 			if len(br) > 1 {
 				s = "se saltan"
 			}
-			add(advice{ID: "prot:dns", Title: "Ver y bloquear lo que hace el navegador", Why: fmt.Sprintf("%s %s el DNS de Windows, así que los bloqueos de dominios no le afectan.", list(br, 3), s),
+			add(advice{ID: "prot:dns", Title: "Aplicar los bloqueos también al navegador", Why: fmt.Sprintf("%s %s el DNS de Windows, así que los bloqueos de dominios no funcionan en %s.", list(br, 3), s, map[bool]string{true: "ellos", false: "él"}[len(br) > 1]),
 				Effect: "Tu operadora podrá ver qué dominios visitas, salvo que cifres el DNS en Windows.", Button: "Activar", Prot: "dns", Bytes: 1 << 38})
 		}
 	}
@@ -289,7 +289,7 @@ func (e *Engine) blockDomains(ds []string, title string) error {
 		}
 		return err
 	}
-	e.event("block", title+": hecho", "")
+	e.event("block", "Has bloqueado "+strings.TrimPrefix(title, "Bloquear "), "")
 	return e.save()
 }
 

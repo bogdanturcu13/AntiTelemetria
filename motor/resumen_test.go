@@ -138,3 +138,18 @@ func TestCompare(t *testing.T) {
 		t.Fatal(c, p, ok)
 	}
 }
+
+func TestQuietApps(t *testing.T) {
+	e := eng4(t)
+	for i, f := range []Flow{{App: "a", Dom: "x.com", Cat: "ads"}, {App: "a", Dom: "y.com", Cat: "tele"}, {App: "a", Dom: "z.com"}, {App: "b", Dom: "x.com", Cat: "ads"}} {
+		e.flows[flowKey{app: f.App, port: uint16(i)}] = &f
+	}
+	e.st.BlockDoms["x.com"] = true
+	if q := e.quietApps(); q["a"] || !q["b"] {
+		t.Fatal("con un rastreador sin bloquear sigue rastreando", q)
+	}
+	e.st.BlockDoms["y.com"] = true
+	if q := e.quietApps(); !q["a"] || q["c"] {
+		t.Fatal("con todos bloqueados deja de rastrear", q)
+	}
+}

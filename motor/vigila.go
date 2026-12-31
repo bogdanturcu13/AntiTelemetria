@@ -86,14 +86,14 @@ func (e *Engine) check(auto bool) []driftRow {
 		for _, d := range l {
 			t = append(t, d.Title)
 		}
-		e.event("warn", "Se han revertido protecciones: "+strings.Join(t, ", "), "")
-		e.notify("Se han revertido protecciones", strings.Join(t, ", ")+". Ábrelo para volver a aplicarlas.")
+		e.event("warn", "Se han desactivado protecciones: "+strings.Join(t, ", "), "")
+		e.notify("Se han desactivado protecciones", strings.Join(t, ", ")+". Abre AntiTelemetria para volver a activarlas.")
 	}
 	e.mu.Unlock()
 	if fix {
 		if err := e.repair(); err == nil {
 			e.mu.Lock()
-			e.notify("Protecciones restauradas", "Algo las había revertido y se han vuelto a aplicar solas.")
+			e.notify("Protecciones restauradas", "Se habían desactivado y el programa las ha vuelto a activar.")
 			e.mu.Unlock()
 		}
 	}
@@ -154,7 +154,7 @@ func (e *Engine) repair() error {
 		return fmt.Errorf("Windows no ha aceptado todos los cambios; mira el detalle en Protección")
 	}
 	e.mu.Lock()
-	e.event("block", "Protecciones aplicadas de nuevo", "")
+	e.event("block", "Protecciones activadas de nuevo", "")
 	e.mu.Unlock()
 	return nil
 }

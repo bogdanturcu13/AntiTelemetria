@@ -362,7 +362,7 @@ func (e *Engine) allowFor(kind, v string, d time.Duration) error {
 		e.dropTemp(kind, v)
 		return err
 	}
-	e.say(fmt.Sprintf("%s permitido durante %d minutos", name, int(d.Minutes())))
+	e.say(fmt.Sprintf("%s desbloqueado durante %d minutos", name, int(d.Minutes())))
 	return nil
 }
 
@@ -400,7 +400,7 @@ func (e *Engine) endTemps(all bool) {
 		kind, v, _ := strings.Cut(k, "|")
 		if err := e.block(kind, v, true); err == nil {
 			e.dropTemp(kind, v)
-			e.say(t.Name + " vuelve a estar bloqueado")
+			e.say(t.Name + " se ha vuelto a bloquear")
 		}
 	}
 	if len(due) > 0 && !e.demo {
