@@ -1,0 +1,15 @@
+AntiTelemetria
+==============
+1. Descomprime el zip en una carpeta propia (no lo abras suelto desde Descargas).
+2. Abre AntiTelemetria.exe y acepta el permiso de administrador.
+   Windows puede avisar de "editor desconocido" porque el programa no está firmado:
+   Más información > Ejecutar de todas formas.
+
+- Ver una demostración sin tocar nada:  AntiTelemetria.exe --demo
+- Con "Seguir vigilando al cerrar la ventana" activado, pulsa el icono
+  junto al reloj para volver a ver la ventana. Con el botón derecho tienes el menú.
+- Copias de seguridad y ajustes:  C:\ProgramData\AntiTelemetria\app
+- Antes de borrar el programa: Protección > Deshacer todos los cambios
+  y desactiva "Arrancar con Windows".
+
+Código, ayuda y versiones nuevas:  https://github.com/bogdanturcu13/AntiTelemetria
