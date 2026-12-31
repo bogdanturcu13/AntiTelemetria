@@ -33,7 +33,7 @@ O compara el resultado de `Get-FileHash AntiTelemetria.exe` con `SHA256SUMS.txt`
 | Pestaña | Contenido |
 | --- | --- |
 | **Inicio** | Cuánto se envía a rastreadores, qué empresas te rastrean más, qué aplicaciones usan la red y la actividad reciente. Desde aquí se bloquea una empresa o se deja una aplicación sin internet |
-| **Actividad** | Los destinos de cada programa, con los nuevos marcados; un mapa, donde al pulsar un país se ven sus destinos; y el historial de hasta 30 días, comparado con el periodo anterior |
+| **Actividad** | Los destinos de cada programa, con los nuevos marcados; un mapa con zoom, donde al pulsar un país se ven sus destinos; y el historial de hasta 30 días, comparado con el periodo anterior |
 | **Protección** | Recomendaciones basadas en el tráfico de tu PC, con un botón para activarlas, y la lista de lo bloqueado. Cualquier bloqueo se puede quitar 10 minutos; después vuelve a activarse |
 
 En **Más** están los ajustes, el botón para cortar internet y la **red de casa**: qué aparatos hay y, si tienes [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), qué envían.
