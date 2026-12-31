@@ -1,0 +1,119 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión que se publica, por ejemplo v2.0.0. Vacío: solo compila y prueba'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1-x86_64-pc-windows-gnu
+      CC: gcc
+      WINDRES: windres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: 1.27.5
+          cache: false
+
+      - name: Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+
+      - name: Compilar
+        shell: bash
+        run: |
+          gcc --version | head -1
+          sh ./compilar.sh
+          mkdir -p salida/AntiTelemetria
+          cp target/x86_64-pc-windows-gnu/release/AntiTelemetria.exe LEEME.txt LICENSE LICENCIAS.txt salida/AntiTelemetria/
+          ls -la salida/AntiTelemetria
+
+      - name: Probar en este Windows
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on
+          $env:AT_REAL = '1'
+          $env:AT_EXE = "$PWD\salida\AntiTelemetria\AntiTelemetria.exe"
+          $env:CGO_ENABLED = '1'
+          Set-Location motor
+          go vet -unsafeptr=false .
+          go test -v -count=1 -timeout 15m .
+          exit $LASTEXITCODE
+
+      - name: Abrir la app y comprobar que captura
+        shell: pwsh
+        run: |
+          $p = Start-Process "$PWD\salida\AntiTelemetria\AntiTelemetria.exe" -PassThru
+          1..10 | ForEach-Object { curl.exe -s -o NUL https://example.com/; Start-Sleep 2 }
+          if ($p.HasExited) { throw "La app se ha cerrado sola (código $($p.ExitCode))" }
+          $p.Refresh()
+          "Memoria: {0:N0} MB  CPU: {1:N1} s" -f ($p.WorkingSet64/1MB), $p.TotalProcessorTime.TotalSeconds
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$PWD\captura.png")
+          Stop-Process $p
+
+      - name: Zip y suma SHA-256
+        shell: pwsh
+        run: |
+          Compress-Archive salida/AntiTelemetria salida/AntiTelemetria-windows-x64.zip
+          $h = (Get-FileHash salida/AntiTelemetria-windows-x64.zip).Hash.ToLower()
+          "$h  AntiTelemetria-windows-x64.zip" | Out-File -Encoding ascii salida/SHA256SUMS.txt
+          Get-Content salida/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: AntiTelemetria
+          path: |
+            salida/AntiTelemetria-windows-x64.zip
+            salida/SHA256SUMS.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: captura
+          path: captura.png
+
+  publicar:
+    if: github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/main'
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # crear la versión
+      id-token: write      # certificado de procedencia
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: AntiTelemetria
+      - run: sha256sum -c <(tr -d '\r' < SHA256SUMS.txt)
+        shell: bash
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: AntiTelemetria-windows-x64.zip
+      - name: Crear la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión no válida"; exit 1; }
+          gh api "repos/$GH_REPO/contents/NOTAS.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > notas.md
+          gh release create "$VERSION" AntiTelemetria-windows-x64.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "AntiTelemetria $VERSION" --notes-file notas.md
