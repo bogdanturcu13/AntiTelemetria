@@ -39,16 +39,16 @@ jobs:
         run: |
           gcc --version | head -1
           sh ./compilar.sh
-          mkdir -p salida/AntiTelemetria
-          cp target/x86_64-pc-windows-gnu/release/AntiTelemetria.exe LEEME.txt LICENSE LICENCIAS.txt salida/AntiTelemetria/
-          ls -la salida/AntiTelemetria
+          mkdir -p salida/Chivato
+          cp target/x86_64-pc-windows-gnu/release/Chivato.exe LEEME.txt LICENSE LICENCIAS.txt salida/Chivato/
+          ls -la salida/Chivato
 
       - name: Probar en este Windows
         shell: pwsh
         run: |
           netsh advfirewall set allprofiles state on
           $env:AT_REAL = '1'
-          $env:AT_EXE = "$PWD\salida\AntiTelemetria\AntiTelemetria.exe"
+          $env:AT_EXE = "$PWD\salida\Chivato\Chivato.exe"
           $env:CGO_ENABLED = '1'
           Set-Location motor
           go vet -unsafeptr=false .
@@ -58,7 +58,7 @@ jobs:
       - name: Abrir la app y comprobar que captura
         shell: pwsh
         run: |
-          $p = Start-Process "$PWD\salida\AntiTelemetria\AntiTelemetria.exe" -PassThru
+          $p = Start-Process "$PWD\salida\Chivato\Chivato.exe" -PassThru
           1..10 | ForEach-Object { curl.exe -s -o NUL https://example.com/; Start-Sleep 2 }
           if ($p.HasExited) { throw "La app se ha cerrado sola (código $($p.ExitCode))" }
           $p.Refresh()
@@ -76,29 +76,29 @@ jobs:
           $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc "/DVersion=$v" instalador\AntiTelemetria.iss
+          & $iscc "/DVersion=$v" instalador\Chivato.iss
           exit $LASTEXITCODE
 
       - name: Instalar, actualizar y desinstalar
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $i = "$PWD\salida\AntiTelemetria-Instalador.exe"
-          $dir = "$env:ProgramFiles\AntiTelemetria"; $exe = "$dir\AntiTelemetria.exe"
+          $i = "$PWD\salida\Chivato-Instalador.exe"
+          $dir = "$env:ProgramFiles\Chivato"; $exe = "$dir\Chivato.exe"
           function Poner($t) {
             $p = Start-Process $i "/VERYSILENT /SUPPRESSMSGBOXES /TASKS=`"$t`"" -PassThru -Wait
             if ($p.ExitCode) { throw "El instalador ha devuelto $($p.ExitCode)" }
           }
           # Con una copia abierta desde otra carpeta: el instalador tiene que cerrarla
-          $suelta = Start-Process "$PWD\salida\AntiTelemetria\AntiTelemetria.exe" -PassThru
+          $suelta = Start-Process "$PWD\salida\Chivato\Chivato.exe" -PassThru
           Start-Sleep 8
           Poner 'escritorio,arranque'
           if (-not $suelta.WaitForExit(5000)) { throw 'La copia abierta no se ha cerrado' }
           if (-not (Test-Path $exe)) { throw 'No se ha instalado' }
-          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AntiTelemetria.lnk")) { throw 'Falta el acceso del menú Inicio' }
-          schtasks /Query /TN 'AntiTelemetria inicio' | Out-Null
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Chivato.lnk")) { throw 'Falta el acceso del menú Inicio' }
+          schtasks /Query /TN 'Chivato inicio' | Out-Null
           if ($LASTEXITCODE) { throw 'No arranca con Windows' }
-          $r = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'AntiTelemetria'
+          $r = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Chivato'
           "En la lista de aplicaciones: $($r.DisplayName) $($r.DisplayVersion)"
           if (-not $r) { throw 'No sale en la lista de aplicaciones' }
           # Actualizar con la instalada en marcha
@@ -110,29 +110,82 @@ jobs:
           $d = Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru -Wait
           1..20 | ForEach-Object { if (Test-Path $dir) { Start-Sleep 1 } }
           if (Test-Path $exe) { throw 'Sigue instalado' }
-          cmd /c "schtasks /Query /TN `"AntiTelemetria inicio`" >nul 2>&1"
+          cmd /c "schtasks /Query /TN `"Chivato inicio`" >nul 2>&1"
           if ($LASTEXITCODE -eq 0) { throw 'Sigue arrancando con Windows' }
-          if (Test-Path "$env:ProgramData\AntiTelemetria\app") { throw 'Quedan datos' }
+          if (Test-Path "$env:ProgramData\Chivato\app") { throw 'Quedan datos' }
+          'Correcto'
+          exit 0
+
+      - name: Pasar de AntiTelemetria a Chivato sin perder nada
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # La última versión con el nombre anterior, instalada de verdad y con cosas bloqueadas
+          curl.exe -sSfL -o vieja.exe https://github.com/${{ github.repository }}/releases/download/v1.3.0/AntiTelemetria-Instalador.exe
+          if ((Get-FileHash vieja.exe).Hash -ne '1272321D10934357F1B2B4F31B85B4BA29EB9851E491AE9FF5B5CD58FA41D9C5') { throw 'La 1.3.0 descargada no es la publicada' }
+          $p = Start-Process "$PWD\vieja.exe" '/VERYSILENT /SUPPRESSMSGBOXES /TASKS="escritorio,arranque"' -PassThru -Wait
+          if ($p.ExitCode) { throw "La 1.3.0 no se instala: $($p.ExitCode)" }
+          $viejo = "$env:ProgramData\AntiTelemetria\app"; $curl = "$env:SystemRoot\System32\curl.exe"
+          $j = Get-Content "$viejo\estado.json" -Raw | ConvertFrom-Json -AsHashtable
+          $j.blockApps = @{ $curl = 'curl' }; $j.blockDoms = @{ 'example.org' = $true }; $j.blockIPs = @{ '192.0.2.7' = $true }
+          $j | ConvertTo-Json -Depth 20 -Compress | Set-Content "$viejo\estado.json" -Encoding utf8NoBOM
+          foreach ($d in 'out', 'in') {
+            netsh advfirewall firewall add rule name="AntiTelemetria app: $curl" dir=$d action=block program="$curl" | Out-Null
+            netsh advfirewall firewall add rule name="AntiTelemetria ip: 192.0.2.7" dir=$d action=block remoteip=192.0.2.7 | Out-Null
+          }
+          $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"; $antes = Get-Content $hosts -Raw
+          [IO.File]::WriteAllText($hosts, "$antes`r`n# >>> AntiTelemetria app >>>`r`n0.0.0.0 example.org`r`n:: example.org`r`n# <<< AntiTelemetria app <<<`r`n")
+          $a = Start-Process "$env:ProgramFiles\AntiTelemetria\AntiTelemetria.exe" '--fondo' -PassThru; Start-Sleep 8
+          if ($a.HasExited) { throw 'La 1.3.0 no arranca' }
+
+          $p = Start-Process "$PWD\salida\Chivato-Instalador.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru -Wait
+          if ($p.ExitCode) { throw "El instalador ha devuelto $($p.ExitCode)" }
+          if (-not $a.WaitForExit(5000)) { throw 'AntiTelemetria sigue abierta' }
+          function Hay($r) { netsh advfirewall firewall show rule name="$r" | Out-Null; $LASTEXITCODE -eq 0 }
+          foreach ($r in "app: $curl", 'ip: 192.0.2.7') {
+            if (-not (Hay "Chivato $r")) { throw "Se ha perdido el bloqueo $r" }
+            if (Hay "AntiTelemetria $r") { throw "Queda la regla antigua $r" }
+          }
+          curl.exe -s -m 8 -o NUL https://example.com/
+          if ($LASTEXITCODE -eq 0) { throw 'La aplicación bloqueada tiene conexión' }
+          $h = Get-Content $hosts -Raw
+          if ($h -match 'AntiTelemetria' -or $h -notmatch '# >>> Chivato >>>' -or $h -notmatch '0\.0\.0\.0 example\.org') { throw "hosts: $h" }
+          foreach ($x in "$env:ProgramFiles\AntiTelemetria", $viejo, "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AntiTelemetria.lnk", "$env:PUBLIC\Desktop\AntiTelemetria.lnk") { if (Test-Path $x) { throw "Queda $x" } }
+          foreach ($x in "$env:ProgramFiles\Chivato\Chivato.exe", "$env:ProgramData\Chivato\app\estado.json", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Chivato.lnk", "$env:PUBLIC\Desktop\Chivato.lnk") { if (-not (Test-Path $x)) { throw "Falta $x" } }
+          $t = schtasks /Query /XML /TN 'Chivato inicio' | Out-String
+          if ($t -notmatch 'Chivato\\Chivato\.exe') { throw "Arranque: $t" }
+          cmd /c "schtasks /Query /TN `"AntiTelemetria inicio`" >nul 2>&1"
+          if ($LASTEXITCODE -eq 0) { throw 'Queda la tarea antigua' }
+          $l = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -match 'AntiTelemetria|Chivato')
+          if ($l.Count -ne 1 -or $l[0].DisplayName -ne 'Chivato') { throw "Lista de aplicaciones: $($l.DisplayName)" }
+
+          # Desinstalar deshace también lo que se bloqueó con el nombre anterior
+          Start-Process "$env:ProgramFiles\Chivato\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          1..20 | ForEach-Object { if (Test-Path "$env:ProgramFiles\Chivato") { Start-Sleep 1 } }
+          if ((Hay "Chivato app: $curl") -or (Hay 'Chivato ip: 192.0.2.7')) { throw 'Quedan reglas' }
+          if ((Get-Content $hosts -Raw) -match 'example\.org') { throw 'Quedan dominios bloqueados' }
+          curl.exe -sS -m 20 -o NUL https://example.com/
+          if ($LASTEXITCODE) { throw 'La aplicación sigue bloqueada' }
           'Correcto'
           exit 0
 
       - name: Ejecutable, zip y sumas SHA-256
         shell: pwsh
         run: |
-          Compress-Archive salida/AntiTelemetria salida/AntiTelemetria-windows-x64.zip
-          Copy-Item salida/AntiTelemetria/AntiTelemetria.exe, LICENCIAS.txt salida
-          'AntiTelemetria-Instalador.exe', 'AntiTelemetria.exe', 'AntiTelemetria-windows-x64.zip' | ForEach-Object {
+          Compress-Archive salida/Chivato salida/Chivato-windows-x64.zip
+          Copy-Item salida/Chivato/Chivato.exe, LICENCIAS.txt salida
+          'Chivato-Instalador.exe', 'Chivato.exe', 'Chivato-windows-x64.zip' | ForEach-Object {
             "$((Get-FileHash "salida/$_").Hash.ToLower())  $_"
           } | Out-File -Encoding ascii salida/SHA256SUMS.txt
           Get-Content salida/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: AntiTelemetria
+          name: Chivato
           path: |
-            salida/AntiTelemetria-Instalador.exe
-            salida/AntiTelemetria.exe
-            salida/AntiTelemetria-windows-x64.zip
+            salida/Chivato-Instalador.exe
+            salida/Chivato.exe
+            salida/Chivato-windows-x64.zip
             salida/LICENCIAS.txt
             salida/SHA256SUMS.txt
           if-no-files-found: error
@@ -153,15 +206,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: AntiTelemetria
+          name: Chivato
       - run: sha256sum -c <(tr -d '\r' < SHA256SUMS.txt)
         shell: bash
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
-            AntiTelemetria-Instalador.exe
-            AntiTelemetria.exe
-            AntiTelemetria-windows-x64.zip
+            Chivato-Instalador.exe
+            Chivato.exe
+            Chivato-windows-x64.zip
       - name: Crear la versión
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,4 +224,4 @@ jobs:
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión no válida"; exit 1; }
           gh api "repos/$GH_REPO/contents/Cargo.toml?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | grep -qx "version = \"${VERSION#v}\"" || { echo "No es la versión de Cargo.toml"; exit 1; }
           gh api "repos/$GH_REPO/contents/NOTAS.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > notas.md
-          gh release create "$VERSION" AntiTelemetria-Instalador.exe AntiTelemetria.exe AntiTelemetria-windows-x64.zip LICENCIAS.txt SHA256SUMS.txt --target "$GITHUB_SHA" --title "AntiTelemetria $VERSION" --notes-file notas.md
+          gh release create "$VERSION" Chivato-Instalador.exe Chivato.exe Chivato-windows-x64.zip LICENCIAS.txt SHA256SUMS.txt --target "$GITHUB_SHA" --title "Chivato $VERSION" --notes-file notas.md
