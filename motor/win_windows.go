@@ -1,0 +1,400 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+var (
+	k32     = syscall.NewLazyDLL("kernel32.dll")
+	adv     = syscall.NewLazyDLL("advapi32.dll")
+	iphlp   = syscall.NewLazyDLL("iphlpapi.dll")
+	verdll  = syscall.NewLazyDLL("version.dll")
+	sh32    = syscall.NewLazyDLL("shell32.dll")
+	u32     = syscall.NewLazyDLL("user32.dll")
+	gdi     = syscall.NewLazyDLL("gdi32.dll")
+	crypt32 = syscall.NewLazyDLL("crypt32.dll")
+	dnsapi  = syscall.NewLazyDLL("dnsapi.dll")
+
+	pQueryImage = k32.NewProc("QueryFullProcessImageNameW")
+)
+
+func u16(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
+
+// ---------- Procesos ----------
+
+type procEntry struct {
+	p  Proc
+	at time.Time
+}
+
+var (
+	procMu    sync.Mutex
+	procCache = map[uint32]procEntry{}
+	svcByPID  = map[uint32][]string{}
+	descCache = map[string]string{}
+)
+
+func procOf(pid uint32) Proc {
+	procMu.Lock()
+	defer procMu.Unlock()
+	c, ok := procCache[pid]
+	if ok && time.Since(c.at) < 20*time.Second {
+		return c.p
+	}
+	p := Proc{Name: "Proceso desconocido", Path: "desconocido"}
+	switch {
+	case pid == 4 || pid == 0:
+		p = Proc{Name: "Sistema de Windows", Path: "Sistema"}
+	default:
+		h, err := syscall.OpenProcess(0x1000, false, pid)
+		if err != nil {
+			if ok { // el proceso ya ha terminado: se mantiene lo último que se supo
+				p = c.p
+			}
+			break
+		}
+		buf := make([]uint16, 1024)
+		n := uint32(len(buf))
+		r, _, _ := pQueryImage.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
+		syscall.CloseHandle(h)
+		if r != 0 {
+			p.Path = syscall.UTF16ToString(buf[:n])
+			p.Name = describe(p.Path)
+			if s := svcByPID[pid]; len(s) > 0 && strings.EqualFold(filepath.Base(p.Path), "svchost.exe") {
+				p.Svc = strings.Join(s, ",")
+				p.Name = "Servicio " + strings.Join(s, ", ")
+			}
+		}
+	}
+	if len(procCache) > 5000 {
+		procCache = map[uint32]procEntry{}
+	}
+	procCache[pid] = procEntry{p, time.Now()}
+	return p
+}
+
+// describe lee la descripción del ejecutable (p. ej. "Google Chrome").
+func describe(path string) string {
+	if d, ok := descCache[path]; ok {
+		return d
+	}
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	defer func() { descCache[path] = name }()
+	sz, _, _ := verdll.NewProc("GetFileVersionInfoSizeW").Call(uintptr(unsafe.Pointer(u16(path))), 0)
+	if sz == 0 {
+		return name
+	}
+	b := make([]byte, sz)
+	if r, _, _ := verdll.NewProc("GetFileVersionInfoW").Call(uintptr(unsafe.Pointer(u16(path))), 0, sz, uintptr(unsafe.Pointer(&b[0]))); r == 0 {
+		return name
+	}
+	q := verdll.NewProc("VerQueryValueW")
+	var tr *[2]uint16
+	var n uint32
+	if r, _, _ := q.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(unsafe.Pointer(u16(`\VarFileInfo\Translation`))), uintptr(unsafe.Pointer(&tr)), uintptr(unsafe.Pointer(&n))); r == 0 || n < 4 {
+		return name
+	}
+	var s *uint16
+	sub := fmt.Sprintf(`\StringFileInfo\%04x%04x\FileDescription`, tr[0], tr[1])
+	if r, _, _ := q.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(unsafe.Pointer(u16(sub))), uintptr(unsafe.Pointer(&s)), uintptr(unsafe.Pointer(&n))); r != 0 && n > 1 {
+		if d := strings.TrimSpace(syscall.UTF16ToString(unsafe.Slice(s, n))); d != "" && len(d) < 80 {
+			name = d
+		}
+	}
+	return name
+}
+
+type svcRow struct {
+	name, disp *uint16
+	st         [9]uint32
+}
+
+func refreshServices() {
+	scm, _, _ := adv.NewProc("OpenSCManagerW").Call(0, 0, 4)
+	if scm == 0 {
+		return
+	}
+	defer adv.NewProc("CloseServiceHandle").Call(scm)
+	buf := make([]byte, 256*1024)
+	var need, n, resume uint32
+	m := map[uint32][]string{}
+	for {
+		r, _, err := adv.NewProc("EnumServicesStatusExW").Call(scm, 0, 0x30, 1, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)),
+			uintptr(unsafe.Pointer(&need)), uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&resume)), 0)
+		if r == 0 && err != syscall.Errno(234) {
+			return
+		}
+		for _, s := range unsafe.Slice((*svcRow)(unsafe.Pointer(&buf[0])), n) {
+			m[s.st[7]] = append(m[s.st[7]], utf16At(s.name))
+		}
+		if r != 0 || n == 0 {
+			break
+		}
+	}
+	procMu.Lock()
+	svcByPID = m
+	procMu.Unlock()
+}
+
+func utf16At(p *uint16) string {
+	if p == nil {
+		return ""
+	}
+	n := 0
+	for *(*uint16)(unsafe.Add(unsafe.Pointer(p), n*2)) != 0 {
+		n++
+	}
+	return syscall.UTF16ToString(unsafe.Slice(p, n))
+}
+
+// ---------- Conexiones TCP abiertas ----------
+
+func tcpTable() (rows []TCPRow) {
+	for _, af := range []uintptr{2, 23} {
+		size := uint32(64 * 1024)
+		var b []byte
+		var r uintptr = 122
+		for i := 0; i < 5 && r == 122; i++ {
+			b = make([]byte, size+4096)
+			size = uint32(len(b))
+			r, _, _ = iphlp.NewProc("GetExtendedTcpTable").Call(uintptr(unsafe.Pointer(&b[0])), uintptr(unsafe.Pointer(&size)), 0, af, 5, 0)
+		}
+		if r != 0 {
+			continue
+		}
+		le := binary.LittleEndian
+		n, w := int(le.Uint32(b)), 24
+		if af == 23 {
+			w = 56
+		}
+		for i := 0; i < n && 4+(i+1)*w <= len(b); i++ {
+			x := b[4+i*w:]
+			var ip netip.Addr
+			var port uint16
+			var st, pid uint32
+			if af == 2 {
+				st, pid = le.Uint32(x), le.Uint32(x[20:])
+				ip, _ = netip.AddrFromSlice(x[12:16])
+				port = binary.BigEndian.Uint16(x[16:])
+			} else {
+				st, pid = le.Uint32(x[48:]), le.Uint32(x[52:])
+				ip, _ = netip.AddrFromSlice(x[24:40])
+				port = binary.BigEndian.Uint16(x[44:])
+			}
+			if st == 5 && pid != 0 {
+				rows = append(rows, TCPRow{procOf(pid), ip, port})
+			}
+		}
+	}
+	return
+}
+
+// ---------- Iconos ----------
+
+func iconRGBA(path string) *rgba {
+	var hic uintptr
+	sh32.NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(u16(path))), 0, uintptr(unsafe.Pointer(&hic)), 0, 1)
+	if hic == 0 {
+		return nil
+	}
+	defer u32.NewProc("DestroyIcon").Call(hic)
+	var ii struct {
+		icon, x, y  uint32
+		mask, color uintptr
+	}
+	if r, _, _ := u32.NewProc("GetIconInfo").Call(hic, uintptr(unsafe.Pointer(&ii))); r == 0 {
+		return nil
+	}
+	del := gdi.NewProc("DeleteObject")
+	defer del.Call(ii.mask)
+	if ii.color == 0 {
+		return nil
+	}
+	defer del.Call(ii.color)
+	var bm struct {
+		t, w, h, wb int32
+		pl, bpp     uint16
+		bits        uintptr
+	}
+	gdi.NewProc("GetObjectW").Call(ii.color, unsafe.Sizeof(bm), uintptr(unsafe.Pointer(&bm)))
+	if bm.w <= 0 || bm.h <= 0 || bm.w > 256 || bm.h > 256 {
+		return nil
+	}
+	hdr := struct {
+		size        uint32
+		w, h        int32
+		planes, bpp uint16
+		comp, img   uint32
+		xp, yp      int32
+		used, imp   uint32
+		_           [4]uint32
+	}{size: 40, w: bm.w, h: -bm.h, planes: 1, bpp: 32}
+	px := make([]byte, int(bm.w*bm.h*4))
+	dc, _, _ := u32.NewProc("GetDC").Call(0)
+	defer u32.NewProc("ReleaseDC").Call(0, dc)
+	if r, _, _ := gdi.NewProc("GetDIBits").Call(dc, ii.color, 0, uintptr(bm.h), uintptr(unsafe.Pointer(&px[0])), uintptr(unsafe.Pointer(&hdr)), 0); r == 0 {
+		return nil
+	}
+	alpha := false
+	for i := 0; i < len(px); i += 4 {
+		px[i], px[i+2] = px[i+2], px[i]
+		alpha = alpha || px[i+3] != 0
+	}
+	if !alpha {
+		for i := 3; i < len(px); i += 4 {
+			px[i] = 255
+		}
+	}
+	return &rgba{int(bm.w), int(bm.h), px}
+}
+
+// ---------- Utilidades del sistema ----------
+
+// sysCmd ejecuta una herramienta de System32 sin abrir ventana. args va literal.
+func sysCmd(exe, args string) (string, error) {
+	p := filepath.Join(os.Getenv("SystemRoot"), "System32", exe)
+	c := exec.Command(p)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000, CmdLine: `"` + p + `" ` + args}
+	b, err := c.CombinedOutput()
+	if err != nil {
+		msg := strings.Join(strings.Fields(strings.ToValidUTF8(string(b), "?")), " ")
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return string(b), fmt.Errorf("%s: %s (%v)", exe, msg, err)
+	}
+	return string(b), nil
+}
+
+func hostsPath() string {
+	return filepath.Join(os.Getenv("SystemRoot"), "System32", "drivers", "etc", "hosts")
+}
+func flushDNS() { dnsapi.NewProc("DnsFlushResolverCache").Call() }
+
+func fwExists(name string) bool {
+	_, err := sysCmd("netsh.exe", `advfirewall firewall show rule name="`+name+`"`)
+	return err == nil
+}
+
+func fwRule(name, cond string, on bool, dirs ...string) error {
+	if strings.ContainsAny(name+strings.ReplaceAll(cond, `"`, ""), "\"\r\n") {
+		return fmt.Errorf("nombre no válido para una regla")
+	}
+	if fwExists(name) {
+		if _, err := sysCmd("netsh.exe", `advfirewall firewall delete rule name="`+name+`"`); err != nil {
+			return err
+		}
+	}
+	if !on {
+		return nil
+	}
+	for _, d := range dirs {
+		if _, err := sysCmd("netsh.exe", `advfirewall firewall add rule name="`+name+`" dir=`+d+` action=block enable=yes profile=any `+cond); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fwApp(name, path, svc string, on bool) error {
+	c := `program="` + path + `"`
+	if svc != "" {
+		c += ` service="` + svc + `"`
+	}
+	return fwRule(name, c, on, "out", "in")
+}
+func fwIP(name, ip string, on bool) error { return fwRule(name, "remoteip="+ip, on, "out", "in") }
+func fwAll(name string, on bool) error    { return fwRule(name, "", on, "out", "in") }
+
+type blob struct {
+	n uint32
+	p *byte
+}
+
+func dpapi(fn string, in []byte) ([]byte, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	i, o := blob{uint32(len(in)), &in[0]}, blob{}
+	r, _, err := crypt32.NewProc(fn).Call(uintptr(unsafe.Pointer(&i)), 0, 0, 0, 0, 1, uintptr(unsafe.Pointer(&o)))
+	if r == 0 {
+		return nil, err
+	}
+	b := append([]byte(nil), unsafe.Slice(o.p, o.n)...)
+	k32.NewProc("LocalFree").Call(uintptr(unsafe.Pointer(o.p)))
+	return b, nil
+}
+func seal(b []byte) ([]byte, error)   { return dpapi("CryptProtectData", b) }
+func unseal(b []byte) ([]byte, error) { return dpapi("CryptUnprotectData", b) }
+
+func isAdmin() bool {
+	r, _, _ := sh32.NewProc("IsUserAnAdmin").Call()
+	return r != 0
+}
+
+func dataDir() string { return filepath.Join(os.Getenv("ProgramData"), "AntiTelemetria", "app") }
+func oldBackup() bool {
+	_, err := os.Stat(filepath.Join(os.Getenv("ProgramData"), "AntiTelemetria", "backup.json"))
+	return err == nil
+}
+
+var showEvt uintptr
+
+// alreadyRunning avisa a la copia que ya está abierta para que muestre su ventana.
+func alreadyRunning() bool {
+	h, _, err := k32.NewProc("CreateEventW").Call(0, 0, 0, uintptr(unsafe.Pointer(u16("AntiTelemetriaMostrar"))))
+	showEvt = h
+	if h != 0 && err == syscall.ERROR_ALREADY_EXISTS {
+		k32.NewProc("SetEvent").Call(h)
+		return true
+	}
+	return false
+}
+
+func waitShow() {
+	if showEvt == 0 {
+		select {}
+	}
+	syscall.WaitForSingleObject(syscall.Handle(showEvt), syscall.INFINITE)
+}
+
+// setAutostart copia el programa a Archivos de programa (donde solo escribe un
+// administrador) y crea una tarea de inicio de sesión con esa copia.
+func setAutostart(on bool) error {
+	const tn = "AntiTelemetria inicio"
+	if !on {
+		_, err := sysCmd("schtasks.exe", `/Delete /F /TN "`+tn+`"`)
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(os.Getenv("ProgramFiles"), "AntiTelemetria", "AntiTelemetria.exe")
+	if !strings.EqualFold(self, dst) {
+		b, err := os.ReadFile(self)
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+			return err
+		}
+		if err = os.WriteFile(dst, b, 0755); err != nil {
+			return err
+		}
+	}
+	_, err = sysCmd("schtasks.exe", `/Create /F /SC ONLOGON /RL HIGHEST /TN "`+tn+`" /TR "\"`+dst+`\" --fondo"`)
+	return err
+}
+
+func arpTable() (string, error) { return sysCmd("arp.exe", "-a") }
