@@ -1,6 +1,6 @@
 # AntiTelemetria
 
-Mira con quién habla tu PC y corta lo que no quieras. Es una app para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa, señala los rastreadores y los bloquea. Todo lo que cambia se puede deshacer.
+App para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa, marca en rojo los rastreadores (telemetría, publicidad y analítica) y permite bloquearlos. Todos los cambios se pueden deshacer.
 
 ![Inicio de AntiTelemetria con datos de demostración](docs/inicio.png)
 
@@ -12,7 +12,7 @@ En [Releases](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest), 
 2. Abre `AntiTelemetria.exe` y acepta el permiso de administrador. Hace falta para ver el tráfico de todos los programas y para usar el Firewall.
 3. El programa no está firmado, así que Windows puede avisar la primera vez: «Más información» y «Ejecutar de todas formas».
 
-Para verla sin que toque nada: `AntiTelemetria.exe --demo`.
+Para probarla con datos inventados y sin cambiar nada en el PC: `AntiTelemetria.exe --demo`.
 
 ### Comprobar la descarga
 
@@ -26,13 +26,13 @@ O compara el resultado de `Get-FileHash AntiTelemetria-windows-x64.zip` con `SHA
 
 ## Qué hace
 
-| Pestaña | Para qué sirve |
+| Pestaña | Contenido |
 | --- | --- |
-| **Inicio** | Cuánto se envía a rastreadores, qué empresas te rastrean más, qué aplicaciones usan la red y las últimas novedades. Con un clic bloqueas una empresa o dejas a una aplicación sin internet |
-| **Actividad** | Con quién se conecta cada programa, con los sitios nuevos marcados; el mapa, donde al pulsar un país ves qué hay detrás; y el historial de 30 días, comparado con el periodo anterior |
-| **Protección** | Un botón para activar lo recomendado según lo que ha visto en tu PC, y todo lo que está bloqueado. Puedes permitir algo 10 minutos y se vuelve a bloquear solo |
+| **Inicio** | Cuánto se envía a rastreadores, qué empresas te rastrean más, qué aplicaciones usan la red y la actividad reciente. Desde aquí se bloquea una empresa o se deja una aplicación sin internet |
+| **Actividad** | Los destinos de cada programa, con los nuevos marcados; un mapa, donde al pulsar un país se ven sus destinos; y el historial de hasta 30 días, comparado con el periodo anterior |
+| **Protección** | Recomendaciones basadas en el tráfico de tu PC, con un botón para activarlas, y la lista de lo bloqueado. Cualquier bloqueo se puede quitar 10 minutos; después vuelve a activarse |
 
-En **Más** están los ajustes, el botón para cortar internet y la **red de casa**: qué dispositivos hay y, si tienes [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), qué envían.
+En **Más** están los ajustes, el botón para cortar internet y la **red de casa**: qué aparatos hay y, si tienes [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), qué envían.
 
 La app avisa si una actualización de Windows desactiva alguna protección.
 
@@ -40,10 +40,10 @@ La app avisa si una actualización de Windows desactiva alguna protección.
 
 ## Cómo funciona
 
-- **Ver:** usa ETW, el sistema de eventos de Windows. No instala controladores y no lee el contenido de las comunicaciones: solo programa, dirección y tamaño.
+- **Ver:** usa ETW, el sistema de eventos de Windows. No instala controladores. Registra el programa, la dirección y el tamaño, y no lee el contenido.
 - **Bloquear:** reglas del Firewall de Windows y el archivo `hosts`.
 - **Deshacer:** guarda el valor anterior de cada ajuste antes de cambiarlo. «Deshacer todos los cambios» lo restaura.
-- **Ligera:** un solo proceso, sin navegador incrustado ni servidor web.
+- **Consumo:** un solo proceso, unos 50 MB de memoria. No usa un navegador incrustado.
 
 Windows Update, Defender, la Store y la cuenta de Microsoft no se bloquean.
 
