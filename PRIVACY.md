@@ -4,7 +4,7 @@ AntiTelemetria no recoge datos personales ni envía telemetría. No tiene cuenta
 
 ## Lo que se queda en tu PC
 
-En `C:\ProgramData\AntiTelemetria\app` guarda los ajustes, el historial de tráfico (30 días) y las copias para deshacer los cambios. No salen de tu PC.
+En `C:\ProgramData\AntiTelemetria\app` guarda los ajustes, el historial de tráfico, los sitios a los que se conecta cada aplicación y las copias para deshacer los cambios. El detalle se borra a los 30 días, los totales a los 60 y los sitios que dejan de usarse a los 90. No salen de tu PC.
 
 ## Conexiones que hace
 

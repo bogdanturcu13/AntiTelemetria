@@ -28,9 +28,9 @@ O compara el resultado de `Get-FileHash AntiTelemetria-windows-x64.zip` con `SHA
 
 | Pestaña | Para qué sirve |
 | --- | --- |
-| **Inicio** | Cuánto se envía a rastreadores, qué aplicaciones usan la red y un interruptor para dejar a cada una sin internet |
-| **Actividad** | Con quién se conecta cada programa, a qué países van los datos y el historial de 30 días |
-| **Protección** | Un botón para activar lo recomendado según lo que ha visto en tu PC, y todo lo que está bloqueado |
+| **Inicio** | Cuánto se envía a rastreadores, qué empresas te rastrean más, qué aplicaciones usan la red y las últimas novedades. Con un clic bloqueas una empresa o dejas a una aplicación sin internet |
+| **Actividad** | Con quién se conecta cada programa, con los sitios nuevos marcados; el mapa, donde al pulsar un país ves qué hay detrás; y el historial de 30 días, comparado con el periodo anterior |
+| **Protección** | Un botón para activar lo recomendado según lo que ha visto en tu PC, y todo lo que está bloqueado. Puedes permitir algo 10 minutos y se vuelve a bloquear solo |
 
 En **Más** están los ajustes, el botón para cortar internet y la **red de casa**: qué dispositivos hay y, si tienes [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), qué envían.
 
