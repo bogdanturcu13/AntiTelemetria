@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 	"unsafe"
@@ -99,4 +100,32 @@ func TestDosPath(t *testing.T) {
 	if p := startPath[263]; p != win+"\\x.exe" {
 		t.Fatalf("%q", p)
 	}
+}
+
+// Nada de lo que sale en la lista debe quedarse sin icono: ni los servicios, ni Windows, ni lo que ya no está.
+func TestIcons(t *testing.T) {
+	win := os.Getenv("SystemRoot")
+	for _, id := range []string{win + `\explorer.exe`, win + `\System32\svchost.exe|Dnscache`, win + `\System32\svchost.exe`, "Sistema", "desconocido", `C:\no\existe.exe`} {
+		i := appIcon(id)
+		if i == nil || i.W < 16 || len(i.Pix) != i.W*i.H*4 {
+			t.Error("sin icono:", id)
+			continue
+		}
+		seen := false
+		for p := 3; p < len(i.Pix); p += 4 {
+			seen = seen || i.Pix[p] > 0
+		}
+		if !seen {
+			t.Error("icono vacío:", id)
+		}
+	}
+	// Todas las aplicaciones de la Store de este PC que tengan ejecutable propio.
+	l, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramFiles"), "WindowsApps", "*", "*.exe"))
+	n := 0
+	for _, p := range l {
+		if storeLogo(p) != nil {
+			n++
+		}
+	}
+	t.Logf("Store: %d ejecutables, %d con el logotipo del paquete", len(l), n)
 }

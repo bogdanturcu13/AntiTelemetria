@@ -24,13 +24,13 @@ func (e *Engine) runDemo() {
 	}
 	pf := `C:\Program Files\`
 	l := []da{
-		{Proc{Name: "Google Chrome", Path: pf + `Google\Chrome\chrome.exe`}, []dst{{"rr4---sn-h5q7knes.googlevideo.com", 2.4e6, 3e4, 1}, {"www.youtube.com", 6e4, 9e3, 2}, {"www.google-analytics.com", 900, 4e3, 4}, {"securepubads.g.doubleclick.net", 2e4, 3e3, 5}, {"github.com", 3e4, 5e3, 6}, {"static.hotjar.com", 9e3, 2e3, 9}}},
+		{Proc{Name: "Google Chrome", Path: pf + `Google\Chrome\Application\chrome.exe`}, []dst{{"rr4---sn-h5q7knes.googlevideo.com", 2.4e6, 3e4, 1}, {"www.youtube.com", 6e4, 9e3, 2}, {"www.google-analytics.com", 900, 4e3, 4}, {"securepubads.g.doubleclick.net", 2e4, 3e3, 5}, {"github.com", 3e4, 5e3, 6}, {"static.hotjar.com", 9e3, 2e3, 9}}},
 		{Proc{Name: "Discord", Path: `C:\Users\demo\AppData\Local\Discord\app-1.0.91\Discord.exe`}, []dst{{"gateway.discord.gg", 6e3, 2e3, 1}, {"cdn.discordapp.com", 1e5, 2e3, 5}, {"o64374.ingest.sentry.io", 300, 5e3, 12}}},
 		{Proc{Name: "Spotify", Path: `C:\Users\demo\AppData\Roaming\Spotify\Spotify.exe`}, []dst{{"audio-fa.scdn.co", 3.2e5, 4e3, 3}, {"log.spotify.com", 200, 3e3, 7}}},
 		{Proc{Name: "Servicio DiagTrack", Path: `C:\Windows\System32\svchost.exe`, Svc: "DiagTrack"}, []dst{{"v10.events.data.microsoft.com", 900, 1.8e4, 4}, {"settings-win.data.microsoft.com", 3e3, 900, 15}}},
 		{Proc{Name: "NVIDIA Container", Path: pf + `NVIDIA Corporation\NvContainer\nvcontainer.exe`}, []dst{{"events.telemetry.data.nvidia.com", 300, 6e3, 8}, {"gfwsl.geforce.com", 3e3, 900, 20}}},
-		{Proc{Name: "Steam", Path: pf + `Steam\steam.exe`}, []dst{{"cache7-mad1.steamcontent.com", 5.5e6, 5e4, 1}, {"api.steampowered.com", 3e3, 900, 6}}},
-		{Proc{Name: "Visual Studio Code", Path: `C:\Users\demo\AppData\Local\Programs\VS Code\Code.exe`}, []dst{{"dc.services.visualstudio.com", 200, 7e3, 6}, {"marketplace.visualstudio.com", 2e4, 2e3, 9}}},
+		{Proc{Name: "Steam", Path: `C:\Program Files (x86)\Steam\steam.exe`}, []dst{{"cache7-mad1.steamcontent.com", 5.5e6, 5e4, 1}, {"api.steampowered.com", 3e3, 900, 6}}},
+		{Proc{Name: "Visual Studio Code", Path: `C:\Users\demo\AppData\Local\Programs\Microsoft VS Code\Code.exe`}, []dst{{"dc.services.visualstudio.com", 200, 7e3, 6}, {"marketplace.visualstudio.com", 2e4, 2e3, 9}}},
 		{Proc{Name: "Microsoft OneDrive", Path: pf + `Microsoft OneDrive\OneDrive.exe`}, []dst{{"skydrive.wns.windows.com", 2e3, 900, 5}, {"storage.live.com", 9e3, 3.1e5, 2}}},
 		{Proc{Name: "Sistema de Windows", Path: "Sistema"}, []dst{{"router.lan", 1500, 900, 3}}},
 	}
