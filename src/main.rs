@@ -107,8 +107,8 @@ impl Programa {
         }
         let attrs = Window::default_attributes()
             .with_title("AntiTelemetria")
-            .with_inner_size(winit::dpi::LogicalSize::new(1360.0, 850.0))
-            .with_min_inner_size(winit::dpi::LogicalSize::new(1020.0, 560.0))
+            .with_inner_size(winit::dpi::LogicalSize::new(1080.0, 780.0))
+            .with_min_inner_size(winit::dpi::LogicalSize::new(720.0, 520.0))
             .with_window_icon(Icon::from_rgba(ICONO.to_vec(), 64, 64).ok());
         let r = (|| -> Result<Ventana, Box<dyn std::error::Error>> {
             let win = Rc::new(el.create_window(attrs)?);

@@ -121,10 +121,6 @@ impl Mapa {
         img
     }
 
-    pub fn liberar(&mut self) {
-        self.img = None;
-    }
-
     /// Dibuja el mapa y devuelve el país que hay bajo el ratón.
     pub fn dibujar(&mut self, ui: &egui::Ui, r: Rect, nivel: Vec<u8>, k: &Color, raton: Option<Pos2>) -> Option<u8> {
         let e = ui.ctx().pixels_per_point();
