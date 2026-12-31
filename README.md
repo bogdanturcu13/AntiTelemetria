@@ -6,23 +6,27 @@ App para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa
 
 ## Descarga
 
-En [Releases](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest), el archivo `AntiTelemetria-windows-x64.zip`:
+**[Descargar AntiTelemetria.exe](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest/download/AntiTelemetria.exe)** (Windows 10 y 11, 64 bits)
 
-1. Descomprímelo en una carpeta propia.
+1. Guárdalo en una carpeta propia, no en Descargas: Windows puede cargar bibliotecas que estén junto a un programa.
 2. Abre `AntiTelemetria.exe` y acepta el permiso de administrador. Hace falta para ver el tráfico de todos los programas y para usar el Firewall.
 3. El programa no está firmado, así que Windows puede avisar la primera vez: «Más información» y «Ejecutar de todas formas».
+
+En [Releases](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest) también está en zip, con las instrucciones y las licencias.
+
+La app avisa cuando hay una versión nueva. No la descarga ni la instala por su cuenta, y se puede apagar en **Más > Ajustes**.
 
 Para probarla con datos inventados y sin cambiar nada en el PC: `AntiTelemetria.exe --demo`.
 
 ### Comprobar la descarga
 
-GitHub compila el zip a partir del código de este repositorio. Puedes comprobarlo con [GitHub CLI](https://cli.github.com):
+GitHub compila el ejecutable a partir del código de este repositorio. Puedes comprobarlo con [GitHub CLI](https://cli.github.com):
 
 ```powershell
-gh attestation verify AntiTelemetria-windows-x64.zip --repo bogdanturcu13/AntiTelemetria
+gh attestation verify AntiTelemetria.exe --repo bogdanturcu13/AntiTelemetria
 ```
 
-O compara el resultado de `Get-FileHash AntiTelemetria-windows-x64.zip` con `SHA256SUMS.txt`.
+O compara el resultado de `Get-FileHash AntiTelemetria.exe` con `SHA256SUMS.txt`.
 
 ## Qué hace
 
