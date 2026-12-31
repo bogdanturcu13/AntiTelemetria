@@ -4,6 +4,7 @@ import "C"
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -26,13 +27,18 @@ func cli(cmd string) string {
 		return ""
 	}
 	dir := dataDir()
+	if err := moveData(dir, oldDataDir()); err != nil {
+		return err.Error()
+	}
 	e, err := newEngine(dir)
 	if err != nil {
 		return "No se puede abrir la configuración: " + err.Error()
 	}
 	eng = e
-	var errs []string
+	errs := e.rename()
 	switch cmd {
+	case "--migrar": // al instalar encima de AntiTelemetria
+		return strings.Join(errs, "; ")
 	case "--arranque":
 		_, err = api("setting", req{ID: "autostart", On: true})
 		if err != nil {
@@ -40,7 +46,7 @@ func cli(cmd string) string {
 		}
 		return ""
 	case "--desinstalar": // deja Windows como estaba
-		errs = e.RevertAll()
+		errs = append(errs, e.RevertAll()...)
 	}
 	setAutostart(false) // falla si no estaba puesto
 	e.mu.Lock()
@@ -55,6 +61,7 @@ func cli(cmd string) string {
 		if err := os.RemoveAll(dir); err != nil {
 			errs = append(errs, err.Error())
 		}
+		os.Remove(filepath.Dir(dir)) // solo si queda vacía
 	}
 	return strings.Join(errs, "; ")
 }

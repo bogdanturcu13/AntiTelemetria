@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compila AntiTelemetria.exe. Hace falta: Go, Rust con el destino x86_64-pc-windows-gnu y MinGW-w64.
+# Compila Chivato.exe. Hace falta: Go, Rust con el destino x86_64-pc-windows-gnu y MinGW-w64.
 # En Windows, desde Git Bash:  CC=gcc WINDRES=windres ./compilar.sh
 set -e
 cd "$(dirname "$0")"

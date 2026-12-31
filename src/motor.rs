@@ -83,7 +83,7 @@ pub fn mensaje(s: &str) {
     #[cfg(windows)]
     {
         let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        unsafe { win::MessageBoxW(std::ptr::null_mut(), w(s).as_ptr(), w("AntiTelemetria").as_ptr(), 0x10) };
+        unsafe { win::MessageBoxW(std::ptr::null_mut(), w(s).as_ptr(), w("Chivato").as_ptr(), 0x10) };
     }
     #[cfg(not(windows))]
     eprintln!("{s}");

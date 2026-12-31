@@ -46,7 +46,7 @@ func TestSystem(t *testing.T) {
 		if b := iconRGBA(exe); b == nil || b.W < 16 {
 			t.Fatal("sin icono")
 		}
-		if d := describe(exe); d != "AntiTelemetria" {
+		if d := describe(exe); d != "Chivato" {
 			t.Fatal(d)
 		}
 	}

@@ -43,7 +43,7 @@ func at_start(demo C.int) *C.char {
 	debug.SetMemoryLimit(48 << 20)
 	dir := dataDir()
 	if demo != 0 {
-		dir = filepath.Join(os.TempDir(), "AntiTelemetria-demo")
+		dir = filepath.Join(os.TempDir(), "Chivato-demo")
 		os.RemoveAll(dir)
 	} else {
 		if !isAdmin() {
@@ -52,12 +52,19 @@ func at_start(demo C.int) *C.char {
 		if alreadyRunning() {
 			return C.CString("YA")
 		}
+		closeOld()
+		if err := moveData(dir, oldDataDir()); err != nil {
+			return C.CString(err.Error())
+		}
 	}
 	e, err := newEngine(dir)
 	if err != nil {
 		return C.CString("No se puede abrir la configuración: " + err.Error())
 	}
 	e.demo = demo != 0
+	if !e.demo {
+		e.rename()
+	}
 	eng = e
 	if e.demo {
 		go e.runDemo()
@@ -92,7 +99,7 @@ func at_stop() *C.char {
 	eng.endTemps(true)
 	if eng.cut {
 		if err := eng.Cut(false); err != nil {
-			msg = "No se ha podido restablecer la conexión: " + err.Error() + "\nBorra la regla «AntiTelemetria corte: todo» del Firewall de Windows."
+			msg = "No se ha podido restablecer la conexión: " + err.Error() + "\nBorra la regla «Chivato corte: todo» del Firewall de Windows."
 		}
 	}
 	if !eng.demo {
@@ -535,7 +542,7 @@ func (e *Engine) export() (any, error) {
 	if _, err := os.Stat(dir); err != nil {
 		dir = home
 	}
-	p := filepath.Join(dir, "AntiTelemetria "+time.Now().Format("2006-01-02 15.04.05")+".csv")
+	p := filepath.Join(dir, "Chivato "+time.Now().Format("2006-01-02 15.04.05")+".csv")
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
 		return nil, fmt.Errorf("no se puede guardar el archivo: %w", err)

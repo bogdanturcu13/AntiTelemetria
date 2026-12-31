@@ -15,6 +15,9 @@ func systemIcon(_, _ string) *rgba         { return nil }
 func alreadyRunning() bool                 { return false }
 func waitShow()                            { select {} }
 func closeOthers()                         {}
+func closeOld()                            {}
+func renameAutostart(bool) error           { return nil }
+func oldDataDir() string                   { return filepath.Join(os.TempDir(), "at-data-antes") }
 func hostsPath() string                    { return filepath.Join(os.TempDir(), "hosts-demo") }
 func flushDNS()                            {}
 func fwApp(_, _, _ string, _ bool) error   { return nil }

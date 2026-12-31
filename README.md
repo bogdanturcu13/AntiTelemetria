@@ -1,14 +1,16 @@
-# AntiTelemetria
+# Chivato
 
 App para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa, marca en rojo los rastreadores (telemetría, publicidad y analítica) y permite bloquearlos. Todos los cambios se pueden deshacer.
 
-![Inicio de AntiTelemetria con datos de demostración](docs/inicio.png)
+Hasta la versión 1.3.0 se llamaba AntiTelemetria. Al instalar Chivato encima se conservan los ajustes, los bloqueos y el historial.
+
+![Inicio de Chivato con datos de demostración](docs/inicio.png)
 
 ## Descarga
 
-**[Descargar el instalador](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest/download/AntiTelemetria-Instalador.exe)** (Windows 10 y 11, 64 bits)
+**[Descargar el instalador](https://github.com/bogdanturcu13/Chivato/releases/latest/download/Chivato-Instalador.exe)** (Windows 10 y 11, 64 bits)
 
-1. Abre `AntiTelemetria-Instalador.exe` y acepta el permiso de administrador. La app lo necesita para ver el tráfico de todos los programas y para usar el Firewall.
+1. Abre `Chivato-Instalador.exe` y acepta el permiso de administrador. La app lo necesita para ver el tráfico de todos los programas y para usar el Firewall.
 2. No está firmado, así que Windows puede avisar la primera vez: «Más información» y «Ejecutar de todas formas».
 3. Al terminar, la app queda en el menú Inicio. Para actualizarla, abre el instalador nuevo: cierra la versión anterior y conserva tus ajustes, bloqueos e historial.
 
@@ -16,21 +18,21 @@ Al cerrar la ventana sigue vigilando desde el icono junto al reloj. Para cerrarl
 
 Se desinstala desde **Configuración > Aplicaciones**. Pregunta si quieres quitar también los bloqueos y dejar Windows como estaba.
 
-**Sin instalar:** [AntiTelemetria.exe](https://github.com/bogdanturcu13/AntiTelemetria/releases/latest/download/AntiTelemetria.exe) funciona suelto. Guárdalo en una carpeta propia, no en Descargas: Windows puede cargar bibliotecas que estén junto a un programa.
+**Sin instalar:** [Chivato.exe](https://github.com/bogdanturcu13/Chivato/releases/latest/download/Chivato.exe) funciona suelto. Guárdalo en una carpeta propia, no en Descargas: Windows puede cargar bibliotecas que estén junto a un programa.
 
 La app avisa cuando hay una versión nueva. No la descarga ni la instala por su cuenta, y se puede apagar en **Más > Ajustes**.
 
-Para probarla con datos inventados y sin cambiar nada en el PC: `AntiTelemetria.exe --demo`.
+Para probarla con datos inventados y sin cambiar nada en el PC: `Chivato.exe --demo`.
 
 ### Comprobar la descarga
 
 GitHub compila el instalador y el ejecutable a partir del código de este repositorio. Puedes comprobarlo con [GitHub CLI](https://cli.github.com):
 
 ```powershell
-gh attestation verify AntiTelemetria-Instalador.exe --repo bogdanturcu13/AntiTelemetria
+gh attestation verify Chivato-Instalador.exe --repo bogdanturcu13/Chivato
 ```
 
-O compara el resultado de `Get-FileHash AntiTelemetria-Instalador.exe` con `SHA256SUMS.txt`.
+O compara el resultado de `Get-FileHash Chivato-Instalador.exe` con `SHA256SUMS.txt`.
 
 ## Qué hace
 
@@ -44,7 +46,7 @@ En **Más** están los ajustes, el botón para cortar internet y la **red de cas
 
 La app avisa si una actualización de Windows desactiva alguna protección.
 
-![Mapa de AntiTelemetria con datos de demostración](docs/mapa.png)
+![Mapa de Chivato con datos de demostración](docs/mapa.png)
 
 Los requisitos y los criterios de aceptación están en [SPEC.md](SPEC.md).
 
@@ -65,7 +67,7 @@ Windows Update, Defender, la Store y la cuenta de Microsoft no se bloquean.
 
 ## Compilar
 
-Hacen falta Go, Rust (`x86_64-pc-windows-gnu`) y MinGW-w64. `./compilar.sh` deja el ejecutable en `target/x86_64-pc-windows-gnu/release/`. El instalador se hace con [Inno Setup](https://jrsoftware.org/isinfo.php) y `instalador/AntiTelemetria.iss`.
+Hacen falta Go, Rust (`x86_64-pc-windows-gnu`) y MinGW-w64. `./compilar.sh` deja el ejecutable en `target/x86_64-pc-windows-gnu/release/`. El instalador se hace con [Inno Setup](https://jrsoftware.org/isinfo.php) y `instalador/Chivato.iss`.
 
 El motor está en Go (`motor/`) y la interfaz en Rust con egui (`src/`). Las pruebas se ejecutan en Windows con cada cambio: captura real, bloqueo de aplicaciones y dominios, y que cada protección se aplica y se deshace.
 

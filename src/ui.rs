@@ -754,7 +754,7 @@ impl Ui {
         let k = self.k;
         ui.horizontal(|ui| {
             ui.set_height(48.0);
-            ui.label(neg("AntiTelemetria", 15.0));
+            ui.label(neg("Chivato", 15.0));
             ui.add_space(18.0);
             ui.spacing_mut().item_spacing.x = 0.0;
             for (v, t) in [(Vista::Inicio, "Inicio"), (Vista::Conexiones, "Actividad"), (Vista::Proteccion, "Protección")] {

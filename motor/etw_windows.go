@@ -16,7 +16,7 @@ import (
 // Captura con ETW, el sistema de eventos del propio Windows: no instala controladores
 // ni lee el contenido de las comunicaciones, solo proceso, direcciones y tamaños.
 
-const sessionName = "AntiTelemetriaApp"
+const sessionName = "Chivato"
 
 var (
 	guidNet  = syscall.GUID{Data1: 0x7DD42A49, Data2: 0x5329, Data3: 0x4832, Data4: [8]byte{0x8D, 0xFD, 0x43, 0xD9, 0x79, 0x15, 0x3A, 0x88}}
@@ -77,7 +77,9 @@ type eventRecord struct {
 }
 
 func stopTrace() {
-	adv.NewProc("ControlTraceW").Call(0, uintptr(unsafe.Pointer(u16(sessionName))), uintptr(unsafe.Pointer(newProps())), 1)
+	for _, n := range []string{sessionName, oldName + "App"} {
+		adv.NewProc("ControlTraceW").Call(0, uintptr(unsafe.Pointer(u16(n))), uintptr(unsafe.Pointer(newProps())), 1)
+	}
 }
 
 func startCapture(e *Engine) {

@@ -87,7 +87,7 @@ func (e *Engine) check(auto bool) []driftRow {
 			t = append(t, d.Title)
 		}
 		e.event("warn", "Se han desactivado protecciones: "+strings.Join(t, ", "), "")
-		e.notify("Se han desactivado protecciones", strings.Join(t, ", ")+". Abre AntiTelemetria para volver a activarlas.")
+		e.notify("Se han desactivado protecciones", strings.Join(t, ", ")+". Abre Chivato para volver a activarlas.")
 	}
 	e.mu.Unlock()
 	if fix {

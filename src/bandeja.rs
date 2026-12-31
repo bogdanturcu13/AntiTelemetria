@@ -138,7 +138,7 @@ mod win {
         d.flags = 1 | 2 | 4;
         d.msg = LLAMADA;
         d.icono = ICONO.load(Relaxed) as H;
-        copia(&mut d.tip, if CORTE.load(Relaxed) { "AntiTelemetria: internet cortado" } else if PAUSA.load(Relaxed) { "AntiTelemetria: en pausa" } else { "AntiTelemetria: vigilando" });
+        copia(&mut d.tip, if CORTE.load(Relaxed) { "Chivato: internet cortado" } else if PAUSA.load(Relaxed) { "Chivato: en pausa" } else { "Chivato: vigilando" });
         unsafe { Shell_NotifyIconW(m, &d) != 0 }
     }
 
@@ -164,7 +164,7 @@ mod win {
     unsafe fn menu(h: H) {
         let m = CreatePopupMenu();
         for (id, t) in [
-            (1, "Abrir AntiTelemetria"),
+            (1, "Abrir Chivato"),
             (0, ""),
             (2, if PAUSA.load(Relaxed) { "Reanudar la vigilancia" } else { "Pausar la vigilancia" }),
             (3, if CORTE.load(Relaxed) { "Restablecer internet" } else { "Cortar internet" }),
@@ -217,7 +217,7 @@ mod win {
             .stack_size(256 * 1024)
             .spawn(move || unsafe {
                 let inst = GetModuleHandleW(null());
-                let n = w("AntiTelemetriaBandeja");
+                let n = w("ChivatoBandeja");
                 let mut c: Clase = Clase { estilo: 0, proc_, ce: 0, we: 0, inst, icono: null_mut(), cursor: null_mut(), fondo: null_mut(), menu: null(), nombre: n.as_ptr() };
                 c.inst = inst;
                 RegisterClassW(&c);

@@ -12,10 +12,10 @@ import (
 // Avisa de que hay una versión nueva. No descarga ni instala nada: el programa
 // funciona como administrador y no debe ejecutar por su cuenta algo bajado de internet.
 
-const version = "1.3.0"
+const version = "1.4.0"
 
 var (
-	releases   = "https://github.com/bogdanturcu13/AntiTelemetria/releases"
+	releases   = "https://github.com/bogdanturcu13/Chivato/releases"
 	tagRe      = regexp.MustCompile(`/releases/tag/v(\d{1,4}\.\d{1,4}\.\d{1,4})$`)
 	updateHTTP = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 )
@@ -42,7 +42,7 @@ func lastVersion() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r.Header.Set("User-Agent", "AntiTelemetria")
+	r.Header.Set("User-Agent", "Chivato")
 	res, err := updateHTTP.Do(r)
 	if err != nil {
 		return "", fmt.Errorf("no se ha podido conectar con GitHub")
@@ -68,7 +68,7 @@ func (e *Engine) checkUpdate() error {
 	}
 	if v != e.latest {
 		e.latest = v
-		e.notify("Versión "+v+" disponible", "Abre AntiTelemetria para descargarla.")
+		e.notify("Versión "+v+" disponible", "Abre Chivato para descargarla.")
 	}
 	return nil
 }
