@@ -55,6 +55,10 @@ jobs:
           go test -v -count=1 -timeout 15m .
           exit $LASTEXITCODE
 
+      - name: Probar la interfaz
+        shell: bash
+        run: MOTOR_LIB="$(pwd -W)/lib" cargo test --release --locked --target x86_64-pc-windows-gnu
+
       - name: Abrir la app y comprobar que captura
         shell: pwsh
         run: |
