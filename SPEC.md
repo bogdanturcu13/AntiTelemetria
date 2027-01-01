@@ -1,6 +1,6 @@
 # Especificación de Chivato
 
-Describe qué tiene que hacer la app y cómo debe comportarse. Corresponde a la versión 1.4.0. Hasta la 1.3.0 se llamaba AntiTelemetria.
+Describe qué tiene que hacer la app y cómo debe comportarse. Corresponde a la versión 1.5.0. Hasta la 1.3.0 se llamaba AntiTelemetria.
 
 > Los requisitos se fueron definiendo y ajustando durante el desarrollo, en conversación con Claude, que escribió el código. Este documento los reúne. A partir de aquí, los cambios de comportamiento se anotan primero en este archivo.
 
@@ -59,7 +59,8 @@ Ver a dónde envía datos un PC con Windows y cortar la telemetría, tanto la de
 - **I4.** Al desinstalar pregunta si se quitan también los bloqueos.
 - **I5.** Avisa de versiones nuevas, pero no las descarga ni las instala.
 - **I6.** Tiene tema claro y oscuro.
-- **I7.** El modo `--demo` usa datos inventados y no cambia nada en el PC.
+- **I7.** Está en español y en inglés, también el instalador. Usa español si Windows está en español, catalán, gallego o euskera, e inglés en los demás casos. Se puede cambiar en Ajustes sin reiniciar y sin perder datos. Lo que se guarda en el PC y los nombres de las reglas del Firewall no dependen del idioma.
+- **I8.** El modo `--demo` usa datos inventados y no cambia nada en el PC.
 
 ## Fuera de alcance
 
@@ -96,6 +97,7 @@ Una versión solo se publica si GitHub Actions comprueba en un Windows real que:
 4. La app se abre y no se cierra sola.
 5. Se instala, se actualiza y se desinstala sin dejar restos.
 6. Al instalarse encima de AntiTelemetria 1.3.0 mantiene los bloqueos y no deja nada con el nombre anterior.
+7. Ningún texto marcado para traducir se queda sin su versión en inglés.
 
 Las descargas se publican con sumas SHA-256 y certificado de procedencia.
 

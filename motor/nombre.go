@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +34,7 @@ func moveData(dir, old string) error {
 		err = os.Rename(old, dir)
 	}
 	if err != nil {
-		return fmt.Errorf("No se han podido traer los ajustes de AntiTelemetria: %w", err)
+		return errT("No se han podido traer los ajustes de AntiTelemetria: %w", err)
 	}
 	os.Remove(filepath.Dir(old)) // solo si queda vacía
 	return nil

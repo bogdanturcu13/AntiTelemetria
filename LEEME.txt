@@ -14,3 +14,17 @@ Chivato
   y desactiva "Arrancar con Windows".
 
 Código, ayuda y versiones nuevas:  https://github.com/bogdanturcu13/Chivato
+
+
+ENGLISH
+==============
+1. Unzip into its own folder (do not run it straight from Downloads).
+2. Open Chivato.exe and accept the administrator prompt. Windows may warn about an
+   "unknown publisher" because the program is not signed: More info > Run anyway.
+
+- Demo that changes nothing:  Chivato.exe --demo
+- Closing the window keeps it monitoring. Click the icon next to the clock to see it again.
+  To quit: right-click the icon > Quit Chivato.
+- Before deleting the program: Protection > Undo all changes, and turn off
+  "Start with Windows".
+- Language: More > Settings > Language.

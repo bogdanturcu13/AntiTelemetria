@@ -25,6 +25,7 @@ func fwIP(_, _ string, _ bool) error       { return nil }
 func fwAll(string, bool) error             { return nil }
 func seal(b []byte) ([]byte, error)        { return b, nil }
 func unseal(b []byte) ([]byte, error)      { return b, nil }
+func systemEnglish() bool                  { return os.Getenv("AT_IDIOMA") == "en" }
 func isAdmin() bool                        { return true }
 func dataDir() string                      { return filepath.Join(os.TempDir(), "at-data") }
 func oldBackup() bool                      { return false }

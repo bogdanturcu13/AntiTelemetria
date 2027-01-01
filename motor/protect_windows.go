@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"syscall"
 	"unicode/utf16"
@@ -17,7 +16,7 @@ func findProt(id string) (*prot, error) {
 			return &prots[i], nil
 		}
 	}
-	return nil, fmt.Errorf("protección desconocida: %s", id)
+	return nil, errT("protección desconocida: %s", id)
 }
 
 // ---------- Registro ----------
@@ -124,7 +123,7 @@ func protectBackup(id string) ([]byte, error) {
 	for _, r := range p.regs {
 		v, err := regGet(r.Root, r.Path, r.Name)
 		if err != nil {
-			return nil, fmt.Errorf("no se puede leer %s: %w", r.Name, err)
+			return nil, errT("no se puede leer %s: %w", r.Name, err)
 		}
 		b.Regs = append(b.Regs, v)
 	}
@@ -248,7 +247,7 @@ func protectRevert(id string, bak []byte) error {
 	}
 	var b protBak
 	if err := json.Unmarshal(bak, &b); err != nil || len(b.Regs) != len(p.regs) {
-		return fmt.Errorf("la copia de seguridad de «%s» no se puede leer", p.title)
+		return errT("la copia de seguridad de «%s» no se puede leer", tr(p.title))
 	}
 	errs := protFW(p, false)
 	for i, r := range p.regs {

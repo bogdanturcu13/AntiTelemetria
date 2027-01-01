@@ -116,6 +116,7 @@ type State struct {
 	Events     []Event                    `json:"events"`
 	Temp       map[string]temp            `json:"temp"`   // permitido durante un rato
 	Dst        map[string][2]int32        `json:"dst"`    // aplicación|sitio -> primer y último día
+	Lang       string                     `json:"lang"`   // "", es o en; vacío, el de Windows
 	Since      int32                      `json:"since"`  // día desde el que se apuntan los sitios
 	DayDst     map[string]map[string]*Sum `json:"dayDst"` // país|aplicación|destino
 	HomeURL    string                     `json:"homeUrl"`
@@ -162,12 +163,13 @@ func newEngine(dir string) (*Engine, error) {
 	if err == nil {
 		if err = json.Unmarshal(b, &e.st); err != nil {
 			// No empezar de cero en silencio: ahí están las copias para deshacer cambios.
-			return nil, fmt.Errorf("el archivo %s está dañado: %w", e.file(), err)
+			return nil, errT("el archivo %s está dañado: %w", e.file(), err)
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
 	s := &e.st
+	setLang(s.Lang)
 	if s.Seen == nil {
 		e.firstRun = time.Now()
 		s.Seen = map[string]int64{}
@@ -646,18 +648,18 @@ func (e *Engine) BlockApp(id string, on bool) error {
 	}
 	e.mu.Unlock()
 	if a == nil && !was {
-		return fmt.Errorf("no conozco esa aplicación")
+		return errT("no conozco esa aplicación")
 	}
 	if on {
 		if !strings.Contains(path, `\`) {
-			return fmt.Errorf("%s es parte del núcleo de Windows y no se puede bloquear como aplicación; bloquea el destino", name)
+			return errT("%s es parte del núcleo de Windows y no se puede bloquear como aplicación; bloquea el destino", shown(name))
 		}
 		if strings.EqualFold(filepath.Base(strings.ReplaceAll(path, `\`, "/")), "svchost.exe") {
 			if svc == "" || strings.Contains(svc, ",") {
-				return fmt.Errorf("este proceso aloja varios servicios de Windows a la vez; bloquea el destino en su lugar")
+				return errT("este proceso aloja varios servicios de Windows a la vez; bloquea el destino en su lugar")
 			}
 			if vitalSvc[strings.ToLower(svc)] {
-				return fmt.Errorf("sin el servicio %s te quedarías sin conexión, así que no se bloquea", svc)
+				return errT("sin el servicio %s te quedarías sin conexión, así que no se bloquea", svc)
 			}
 		}
 	}
@@ -684,7 +686,7 @@ func (e *Engine) BlockIP(s string, on bool) error {
 	defer e.ruleMu.Unlock()
 	ip, err := netip.ParseAddr(s)
 	if err != nil || ip.IsLoopback() || ip.IsUnspecified() {
-		return fmt.Errorf("la IP %q no es válida", s)
+		return errT("la IP %q no es válida", s)
 	}
 	s = ip.String()
 	if err := e.sys(func() error { return fwIP(ruleName("ip", s), s, on) }); err != nil {
@@ -709,10 +711,10 @@ func (e *Engine) BlockDomain(d string, on bool) error {
 	defer e.ruleMu.Unlock()
 	d = strings.ToLower(strings.TrimSpace(d))
 	if !domRe.MatchString(d) || len(d) > 253 {
-		return fmt.Errorf("el dominio %q no es válido", d)
+		return errT("el dominio %q no es válido", d)
 	}
 	if on && isMicrosoft(d) {
-		return fmt.Errorf("Defender revierte los bloqueos de dominios de Microsoft; usa las opciones de Protección o bloquea la aplicación que lo consulta")
+		return errT("Defender revierte los bloqueos de dominios de Microsoft; usa las opciones de Protección o bloquea la aplicación que lo consulta")
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -772,7 +774,7 @@ func rewriteHosts(old string, doms []string) (string, error) {
 		}
 		j := strings.Index(old, m[1])
 		if j < i {
-			return "", fmt.Errorf("el bloque de Chivato en el archivo hosts está incompleto; revísalo a mano")
+			return "", errT("el bloque de Chivato en el archivo hosts está incompleto; revísalo a mano")
 		}
 		rest := strings.TrimPrefix(old[j+len(m[1]):], "\r\n")
 		old = strings.TrimSuffix(old[:i], "\r\n") + rest
@@ -825,7 +827,7 @@ func (e *Engine) writeHosts() error {
 	p := hostsPath()
 	old, err := os.ReadFile(p)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("no se puede leer el archivo hosts: %w", err)
+		return errT("no se puede leer el archivo hosts: %w", err)
 	}
 	nw, err := e.hostsWant(string(old))
 	if err != nil {
@@ -841,7 +843,7 @@ func (e *Engine) writeHosts() error {
 		}
 	}
 	if err := os.WriteFile(p, []byte(nw), 0644); err != nil {
-		return fmt.Errorf("no se puede escribir el archivo hosts (¿lo protege el antivirus?): %w", err)
+		return errT("no se puede escribir el archivo hosts (¿lo protege el antivirus?): %w", err)
 	}
 	flushDNS()
 	return nil
@@ -852,6 +854,9 @@ func (e *Engine) Cut(on bool) error {
 	defer e.ruleMu.Unlock()
 	if err := e.sys(func() error { return fwAll(ruleName("corte", "todo"), on) }); err != nil {
 		return err
+	}
+	if !on && !e.demo {
+		flushDNS() // sin esto Windows recuerda un rato los fallos de mientras no había conexión
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -887,7 +892,7 @@ func (e *Engine) Protect(id string, on bool) error {
 		err = e.save()
 		e.mu.Unlock()
 		if err != nil {
-			return fmt.Errorf("no se pudo guardar la copia de seguridad, no se ha cambiado nada: %w", err)
+			return errT("no se pudo guardar la copia de seguridad, no se ha cambiado nada: %w", err)
 		}
 		return e.sys(func() error { return protectApply(id) })
 	}

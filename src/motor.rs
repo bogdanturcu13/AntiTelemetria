@@ -169,6 +169,7 @@ pub struct Snap {
     pub today: Suma,
     pub update: String,
     pub version: String,
+    pub english: bool,
 }
 #[derive(Deserialize, Default, Clone, Copy)]
 #[serde(default)]
@@ -277,6 +278,7 @@ pub struct Prot {
     pub checked: i64,
     pub ignored: usize,
     pub old: bool,
+    pub lang: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]

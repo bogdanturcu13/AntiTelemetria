@@ -19,8 +19,9 @@ func at_cli(cmd *C.char) *C.char {
 }
 
 func cli(cmd string) string {
+	setLang("")
 	if !isAdmin() {
-		return "Hacen falta permisos de administrador."
+		return tr("Hacen falta permisos de administrador.")
 	}
 	closeOthers()
 	if cmd == "--cerrar" {
@@ -32,7 +33,7 @@ func cli(cmd string) string {
 	}
 	e, err := newEngine(dir)
 	if err != nil {
-		return "No se puede abrir la configuración: " + err.Error()
+		return trf("No se puede abrir la configuración: %s", err)
 	}
 	eng = e
 	errs := e.rename()

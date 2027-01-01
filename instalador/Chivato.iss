@@ -1,5 +1,5 @@
 ﻿; Instalador de Chivato (Inno Setup 6). Lo compila .github/workflows/compilar.yml:
-;   ISCC.exe /DVersion=1.4.0 instalador\Chivato.iss
+;   ISCC.exe /DVersion=1.5.0 instalador\Chivato.iss
 ; Va a Archivos de programa, donde solo escribe un administrador: el programa funciona con esos permisos.
 
 #ifndef Version
@@ -41,13 +41,28 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
+; Usa el idioma de Windows. Solo pregunta si no es ni español ni inglés.
+ShowLanguageDialog=auto
 
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[CustomMessages]
+es.Escritorio=Crear un acceso directo en el escritorio
+en.Escritorio=Create a desktop shortcut
+es.Arranque=Arrancar con Windows y vigilar en segundo plano
+en.Arranque=Start with Windows and monitor in the background
+es.Abrir=Abrir Chivato
+en.Abrir=Open Chivato
+es.Deshacer=¿Quieres quitar también los bloqueos y dejar Windows como estaba?%n%nSi eliges «No», seguirán activos y no tendrás el programa para quitarlos.
+en.Deshacer=Do you also want to remove the blocks and leave Windows as it was?%n%nIf you choose "No", they will stay active and you will not have the program to remove them.
+es.NoDeshecho=No se han podido deshacer todos los cambios, así que el programa se queda instalado.%n%nÁbrelo, usa Protección > Deshacer todos los cambios y vuelve a desinstalarlo.
+en.NoDeshecho=Some changes could not be undone, so the program stays installed.%n%nOpen it, use Protection > Undo all changes and uninstall it again.
+
 [Tasks]
-Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"
-Name: "arranque"; Description: "Arrancar con Windows y vigilar en segundo plano"; Flags: unchecked
+Name: "escritorio"; Description: "{cm:Escritorio}"
+Name: "arranque"; Description: "{cm:Arranque}"; Flags: unchecked
 
 ; Lo que dejó el instalador cuando el programa se llamaba AntiTelemetria. Los datos los mueve «--migrar».
 [InstallDelete]
@@ -72,7 +87,7 @@ Name: "{autodesktop}\Chivato"; Filename: "{app}\Chivato.exe"; Tasks: escritorio
 Filename: "{app}\Chivato.exe"; Parameters: "--migrar"; Flags: runhidden
 Filename: "{app}\Chivato.exe"; Parameters: "--arranque"; Flags: runhidden; Tasks: arranque
 ; La app pide administrador: sin runascurrentuser se abriría sin permisos y Windows daría el error 740.
-Filename: "{app}\Chivato.exe"; Description: "Abrir Chivato"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\Chivato.exe"; Description: "{cm:Abrir}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Code]
 // Cierra la copia que esté abierta, sea de donde sea: si no, al terminar se vería la versión antigua.
@@ -94,14 +109,12 @@ begin
     exit;
   Orden := '--desinstalar';
   if not UninstallSilent then
-    if MsgBox('¿Quieres quitar también los bloqueos y dejar Windows como estaba?' + #13#10#13#10 +
-      'Si eliges «No», seguirán activos y no tendrás el programa para quitarlos.', mbConfirmation, MB_YESNO) = IDNO then
+    if MsgBox(CustomMessage('Deshacer'), mbConfirmation, MB_YESNO) = IDNO then
       Orden := '--desinstalar-sin-deshacer';
   if (not Exec(ExpandConstant('{app}\Chivato.exe'), Orden, '', SW_HIDE, ewWaitUntilTerminated, R)) or (R <> 0) then
   begin
     if not UninstallSilent then
-      MsgBox('No se han podido deshacer todos los cambios, así que el programa se queda instalado.' + #13#10#13#10 +
-        'Ábrelo, usa Protección > Deshacer todos los cambios y vuelve a desinstalarlo.', mbError, MB_OK);
+      MsgBox(CustomMessage('NoDeshecho'), mbError, MB_OK);
     Abort;
   end;
 end;

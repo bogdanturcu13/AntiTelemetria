@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -35,18 +34,18 @@ func (e *Engine) homeCall(base, user, pass, method, path string, in, out any) er
 	r.Header.Set("Content-Type", "application/json")
 	res, err := homeHTTP.Do(r)
 	if err != nil {
-		return fmt.Errorf("AdGuard Home no responde en %s", base)
+		return errT("AdGuard Home no responde en %s", base)
 	}
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == 401 || res.StatusCode == 403:
-		return fmt.Errorf("AdGuard Home rechaza el usuario o la contraseña")
+		return errT("AdGuard Home rechaza el usuario o la contraseña")
 	case res.StatusCode != 200:
-		return fmt.Errorf("en %s no parece haber un AdGuard Home (código %d)", base, res.StatusCode)
+		return errT("en %s no parece haber un AdGuard Home (código %d)", base, res.StatusCode)
 	}
 	if out != nil {
 		if err := json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out); err != nil {
-			return fmt.Errorf("respuesta inesperada de AdGuard Home")
+			return errT("respuesta inesperada de AdGuard Home")
 		}
 	}
 	return nil
@@ -67,7 +66,7 @@ func (e *Engine) homeConnect(u, user, pass string) error {
 	}
 	p, err := url.Parse(u)
 	if err != nil || p.Host == "" || (p.Scheme != "http" && p.Scheme != "https") {
-		return fmt.Errorf("la dirección no es válida; escribe algo como 192.168.1.5:3000")
+		return errT("la dirección no es válida; escribe algo como 192.168.1.5:3000")
 	}
 	u = p.Scheme + "://" + p.Host
 	var st struct {
@@ -77,7 +76,7 @@ func (e *Engine) homeConnect(u, user, pass string) error {
 		return err
 	}
 	if st.Version == "" {
-		return fmt.Errorf("en %s no parece haber un AdGuard Home", u)
+		return errT("en %s no parece haber un AdGuard Home", u)
 	}
 	enc, err := seal([]byte(pass))
 	if err != nil {
@@ -127,7 +126,7 @@ func (e *Engine) homeData() (any, error) {
 		return map[string]any{"connected": false}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("no se puede leer la contraseña guardada; vuelve a conectar")
+		return nil, errT("no se puede leer la contraseña guardada; vuelve a conectar")
 	}
 	var q struct {
 		Data []struct {
@@ -188,16 +187,16 @@ func (e *Engine) homeData() (any, error) {
 
 func (e *Engine) homeBlock(client, dom string, on bool) error {
 	if _, err := netip.ParseAddr(client); err != nil {
-		return fmt.Errorf("aparato no válido")
+		return errT("aparato no válido")
 	}
 	if !domRe.MatchString(dom) {
-		return fmt.Errorf("dominio no válido")
+		return errT("dominio no válido")
 	}
 	e.ruleMu.Lock()
 	defer e.ruleMu.Unlock()
 	u, user, pass, err := e.homeCreds()
 	if err != nil || u == "" {
-		return fmt.Errorf("no hay conexión con AdGuard Home")
+		return errT("no hay conexión con AdGuard Home")
 	}
 	var fs filterStatus
 	if err := e.homeCall(u, user, pass, "GET", "filtering/status", nil, &fs); err != nil {

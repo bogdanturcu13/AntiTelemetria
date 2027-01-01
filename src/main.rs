@@ -3,10 +3,12 @@
 //! y nada mientras está minimizada. Al cerrarla en segundo plano se libera su memoria.
 mod bandeja;
 mod graficas;
+mod idioma;
 mod mapa;
 mod motor;
 mod ui;
 
+use idioma::tr;
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use std::{
     num::NonZeroU32,
@@ -126,7 +128,7 @@ impl Programa {
                 self.reloj.send(Reloj::Marcha(true)).ok();
             }
             Err(e) => {
-                motor::mensaje(&format!("No se puede abrir la ventana: {e}"));
+                motor::mensaje(&trf!("No se puede abrir la ventana: {}", e));
                 el.exit();
             }
         }
@@ -187,9 +189,9 @@ impl ApplicationHandler<Aviso> for Programa {
             }
             Aviso::Cortar(si) => {
                 if let Err(e) = motor::pedir("cut", serde_json::json!({"On": si})) {
-                    bandeja::avisar("No se ha podido cambiar la conexión", &e);
+                    bandeja::avisar(tr("No se ha podido cambiar la conexión"), &e);
                 } else if si {
-                    bandeja::avisar("Internet cortado", "Ninguna aplicación tiene conexión. Se restablece desde este mismo icono o al cerrar el programa.");
+                    bandeja::avisar(tr("Internet cortado"), tr("Ninguna aplicación tiene conexión. Se restablece desde este mismo icono o al cerrar el programa."));
                 }
                 self.refrescar();
             }
@@ -220,7 +222,7 @@ impl ApplicationHandler<Aviso> for Programa {
                     self.reloj.send(Reloj::Marcha(false)).ok();
                     self.ultimo = self.v.take().map(|v| v.ui.memoria());
                     if let Some(t) = motor::pedir("closed", serde_json::Value::Null).ok().and_then(|r| r["text"].as_str().map(String::from)) {
-                        bandeja::avisar("Chivato sigue abierto", &t);
+                        bandeja::avisar(tr("Chivato sigue abierto"), &t);
                     }
                     motor::recortar_memoria();
                 } else {
@@ -278,6 +280,7 @@ fn main() {
             return;
         }
     }
+    idioma::poner(motor::leer::<motor::Snap>("snap", serde_json::Value::Null).english);
     let el = EventLoop::<Aviso>::with_user_event().build().expect("bucle de eventos");
     let proxy = el.create_proxy();
     let p2 = proxy.clone();
