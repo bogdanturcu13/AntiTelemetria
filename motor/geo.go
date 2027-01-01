@@ -63,6 +63,10 @@ func countryLine(i uint8) (cc, name string) {
 	}
 	s, _, _ = strings.Cut(s, "\n")
 	cc, name, _ = strings.Cut(s, "\t")
+	es, en, _ := strings.Cut(name, "\t")
+	if name = es; english.Load() {
+		name = en
+	}
 	return
 }
 

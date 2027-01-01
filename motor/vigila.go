@@ -87,13 +87,13 @@ func (e *Engine) check(auto bool) []driftRow {
 			t = append(t, d.Title)
 		}
 		e.event("warn", "Se han desactivado protecciones: "+strings.Join(t, ", "), "")
-		e.notify("Se han desactivado protecciones", strings.Join(t, ", ")+". Abre Chivato para volver a activarlas.")
+		e.notify(tr("Se han desactivado protecciones"), trf("%s. Abre Chivato para volver a activarlas.", trList(strings.Join(t, ", "))))
 	}
 	e.mu.Unlock()
 	if fix {
 		if err := e.repair(); err == nil {
 			e.mu.Lock()
-			e.notify("Protecciones restauradas", "Se habían desactivado y el programa las ha vuelto a activar.")
+			e.notify(tr("Protecciones restauradas"), tr("Se habían desactivado y el programa las ha vuelto a activar."))
 			e.mu.Unlock()
 		}
 	}
@@ -151,7 +151,7 @@ func (e *Engine) repair() error {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	if len(left) > 0 {
-		return fmt.Errorf("Windows no ha aceptado todos los cambios; mira el detalle en Protección")
+		return errT("Windows no ha aceptado todos los cambios; mira el detalle en Protección")
 	}
 	e.mu.Lock()
 	e.event("block", "Protecciones activadas de nuevo", "")
@@ -181,7 +181,7 @@ func (e *Engine) nextNotice() notice {
 	if n.Title != newAppTitle {
 		return n
 	}
-	names := []string{n.Text}
+	names := []string{shown(n.Text)}
 	t := time.After(5 * time.Second)
 	for {
 		select {
@@ -189,16 +189,16 @@ func (e *Engine) nextNotice() notice {
 			if m.Title != newAppTitle {
 				return m
 			}
-			names = append(names, m.Text)
+			names = append(names, shown(m.Text))
 		case <-t:
 			if len(names) == 1 {
-				return notice{newAppTitle, names[0] + " se ha conectado por primera vez."}
+				return notice{tr(newAppTitle), trf("%s se ha conectado por primera vez.", names[0])}
 			}
 			x := strings.Join(names[:min(3, len(names))], ", ")
 			if len(names) > 3 {
-				x += fmt.Sprintf(" y %d más", len(names)-3)
+				x = trf("%s y %d más", x, len(names)-3)
 			}
-			return notice{fmt.Sprintf("%d aplicaciones nuevas con conexión", len(names)), x}
+			return notice{trf("%d aplicaciones nuevas con conexión", len(names)), x}
 		}
 	}
 }

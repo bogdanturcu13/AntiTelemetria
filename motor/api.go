@@ -41,13 +41,14 @@ func main() {}
 func at_start(demo C.int) *C.char {
 	debug.SetGCPercent(40)
 	debug.SetMemoryLimit(48 << 20)
+	setLang("")
 	dir := dataDir()
 	if demo != 0 {
 		dir = filepath.Join(os.TempDir(), "Chivato-demo")
 		os.RemoveAll(dir)
 	} else {
 		if !isAdmin() {
-			return C.CString("Hacen falta permisos de administrador para ver el tráfico de todas las aplicaciones.")
+			return C.CString(tr("Hacen falta permisos de administrador para ver el tráfico de todas las aplicaciones."))
 		}
 		if alreadyRunning() {
 			return C.CString("YA")
@@ -59,7 +60,7 @@ func at_start(demo C.int) *C.char {
 	}
 	e, err := newEngine(dir)
 	if err != nil {
-		return C.CString("No se puede abrir la configuración: " + err.Error())
+		return C.CString(trf("No se puede abrir la configuración: %s", err))
 	}
 	e.demo = demo != 0
 	if !e.demo {
@@ -99,7 +100,7 @@ func at_stop() *C.char {
 	eng.endTemps(true)
 	if eng.cut {
 		if err := eng.Cut(false); err != nil {
-			msg = "No se ha podido restablecer la conexión: " + err.Error() + "\nBorra la regla «Chivato corte: todo» del Firewall de Windows."
+			msg = trf("No se ha podido restablecer la conexión: %s\nBorra la regla «Chivato corte: todo» del Firewall de Windows.", err)
 		}
 	}
 	if !eng.demo {
@@ -214,9 +215,9 @@ func api(name string, b req) (any, error) {
 		return nil, e.save()
 	case "check":
 		if len(e.check(false)) == 0 {
-			return map[string]string{"text": "Todas las protecciones siguen activas."}, nil
+			return map[string]string{"text": tr("Todas las protecciones siguen activas.")}, nil
 		}
-		return map[string]string{"text": "Hay protecciones desactivadas. Puedes activarlas desde el aviso de arriba."}, nil
+		return map[string]string{"text": tr("Hay protecciones desactivadas. Puedes activarlas desde el aviso de arriba.")}, nil
 	case "repair":
 		return nil, e.repair()
 	case "revert":
@@ -232,6 +233,9 @@ func api(name string, b req) (any, error) {
 		switch b.ID {
 		case "autostart":
 			e.st.Autostart, e.st.AutoVer = b.On, version
+		case "lang":
+			e.st.Lang = b.Value
+			setLang(b.Value)
 		case "background":
 			e.st.CloseQuits = !b.On
 		case "autofix":
@@ -253,10 +257,10 @@ func api(name string, b req) (any, error) {
 			return map[string]string{}, nil
 		}
 		e.st.CloseTold = true
-		return map[string]string{"text": "La ventana se ha cerrado, pero sigue vigilando. Está en el icono junto al reloj (o en la flecha ^). Para cerrarla del todo: botón derecho > Cerrar programa."}, e.save()
+		return map[string]string{"text": tr("La ventana se ha cerrado, pero sigue vigilando. Está en el icono junto al reloj (o en la flecha ^). Para cerrarla del todo: botón derecho > Cerrar programa.")}, e.save()
 	case "update":
 		if e.demo {
-			return map[string]string{"text": "La demostración no busca actualizaciones."}, nil
+			return map[string]string{"text": tr("La demostración no busca actualizaciones.")}, nil
 		}
 		if err := e.checkUpdate(); err != nil {
 			return nil, err
@@ -264,9 +268,9 @@ func api(name string, b req) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if e.latest == "" {
-			return map[string]string{"text": "Tienes la última versión."}, nil
+			return map[string]string{"text": tr("Tienes la última versión.")}, nil
 		}
-		return map[string]string{"text": "Hay una versión nueva: la " + e.latest + "."}, nil
+		return map[string]string{"text": trf("Hay una versión nueva: la %s.", e.latest)}, nil
 	case "getupdate":
 		return nil, e.openUpdate()
 	case "homeconnect":
@@ -276,7 +280,7 @@ func api(name string, b req) (any, error) {
 	case "homeblock":
 		return nil, e.homeBlock(b.Client, b.Value, b.On)
 	}
-	return nil, fmt.Errorf("petición desconocida")
+	return nil, errT("petición desconocida")
 }
 
 type cutRow struct {
@@ -298,7 +302,9 @@ func (e *Engine) snap() any {
 	quiet := e.quietApps()
 	for _, a := range e.apps {
 		a.Quiet = quiet[a.ID]
-		apps = append(apps, *a)
+		c := *a
+		c.Name = shown(a.Name)
+		apps = append(apps, c)
 	}
 	fl := []Flow{}
 	for _, f := range e.flows {
@@ -323,7 +329,7 @@ func (e *Engine) snap() any {
 	_, tz := now.Zone()
 	return map[string]any{"t": ms, "tz": tz, "rd": e.rd, "ru": e.ru, "rt": e.rt, "ncut": e.total.Cut, "apps": apps, "flows": fl, "cuts": cuts,
 		"events": evs, "paused": e.paused, "cut": e.cut, "err": e.capErr, "demo": e.demo, "background": !e.st.CloseQuits,
-		"drift": e.drift, "tips": e.tips, "update": e.latest, "version": version, "today": e.today(now)}
+		"drift": e.shownDrift(), "tips": e.tips, "update": e.latest, "version": version, "english": english.Load(), "today": e.today(now)}
 }
 
 // quietApps da las aplicaciones cuyos rastreadores vistos están todos bloqueados.
@@ -382,7 +388,7 @@ func top(m map[string]uint64, max int, rest string) []pair {
 	l := []pair{}
 	for k, v := range m {
 		if v > 0 {
-			l = append(l, pair{k, v})
+			l = append(l, pair{shown(k), v})
 		}
 	}
 	sort.Slice(l, func(i, j int) bool { return l[i].V > l[j].V || l[i].V == l[j].V && l[i].N < l[j].N })
@@ -400,9 +406,25 @@ func top(m map[string]uint64, max int, rest string) []pair {
 }
 
 var (
-	wd = []string{"dom", "lun", "mar", "mié", "jue", "vie", "sáb"}
-	mo = []string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
+	wd   = []string{"dom", "lun", "mar", "mié", "jue", "vie", "sáb"}
+	wdEN = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+	mo   = []string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
 )
+
+// dayMonth da un día corto: «5 ene» o «Jan 5».
+func dayMonth(t time.Time) string {
+	if english.Load() {
+		return t.Format("Jan 2")
+	}
+	return fmt.Sprintf("%d %s", t.Day(), mo[t.Month()-1])
+}
+
+func weekday(t time.Time) string {
+	if english.Load() {
+		return wdEN[t.Weekday()]
+	}
+	return wd[t.Weekday()]
+}
 
 func (e *Engine) week() any {
 	e.mu.Lock()
@@ -412,9 +434,9 @@ func (e *Engine) week() any {
 	for i := 6; i >= 0; i-- {
 		d := now.AddDate(0, 0, -i)
 		k := d.Format("2006-01-02")
-		n := "hoy"
+		n := tr("hoy")
 		if i > 0 {
-			n = fmt.Sprintf("%s %d", wd[d.Weekday()], d.Day())
+			n = fmt.Sprintf("%s %d", weekday(d), d.Day())
 		}
 		days = append(days, n)
 		for h := 0; h < 24; h++ {
@@ -432,7 +454,7 @@ func (e *Engine) week() any {
 			own[o] += s.Trk
 		}
 	}
-	return map[string]any{"days": days, "cells": cells, "owners": top(own, 8, "Otras"), "trackers": e.owners(now)}
+	return map[string]any{"days": days, "cells": cells, "owners": top(own, 8, tr("Otras")), "trackers": e.owners(now)}
 }
 
 type bar struct {
@@ -458,7 +480,7 @@ func (e *Engine) history(days int) any {
 	} else {
 		for i := days - 1; i >= 0; i-- {
 			t := now.AddDate(0, 0, -i)
-			b := bar{L: fmt.Sprintf("%d %s", t.Day(), mo[t.Month()-1])}
+			b := bar{L: dayMonth(t)}
 			for h := 0; h < 24; h++ {
 				if s := e.st.Hours[fmt.Sprintf("%sT%02d", t.Format("2006-01-02"), h)]; s != nil {
 					b.Down += s.Down
@@ -490,10 +512,11 @@ func (e *Engine) protection() any {
 	defer e.mu.Unlock()
 	for i := range l {
 		_, l[i].On = e.st.Protect[l[i].ID]
+		l[i].Title, l[i].Desc, l[i].Note = tr(l[i].Title), tr(l[i].Desc), tr(l[i].Note)
 	}
-	l = append([]ProtInfo{{ID: "trackers", Title: "Rastreadores conocidos", On: e.st.Trackers,
-		Desc:    fmt.Sprintf("Bloquea %d dominios de analítica, publicidad y telemetría para todas las aplicaciones, mediante el archivo hosts.", len(hostsTrackers)),
-		Note:    "Algunas webs pueden pedirte que desactives el bloqueador. Puedes permitir un dominio suelto desde Bloqueos.",
+	l = append([]ProtInfo{{ID: "trackers", Title: tr("Rastreadores conocidos"), On: e.st.Trackers,
+		Desc:    trf("Bloquea %d dominios de analítica, publicidad y telemetría para todas las aplicaciones, mediante el archivo hosts.", len(hostsTrackers)),
+		Note:    tr("Algunas webs pueden pedirte que desactives el bloqueador. Puedes permitir un dominio suelto desde Bloqueos."),
 		Details: hostsTrackers}}, l...)
 	keys := func(m map[string]bool) []string {
 		l := []string{}
@@ -505,17 +528,17 @@ func (e *Engine) protection() any {
 	}
 	apps := map[string]string{}
 	for k, v := range e.st.BlockApps {
-		apps[k] = v
+		apps[k] = shown(v)
 	}
 	temps := []tempRow{}
 	for k, t := range e.st.Temp {
 		kind, v, _ := strings.Cut(k, "|")
-		temps = append(temps, tempRow{kind, v, t.Name, max(1, int((t.Until-time.Now().UnixMilli()+59999)/60000))})
+		temps = append(temps, tempRow{kind, v, shown(t.Name), max(1, int((t.Until-time.Now().UnixMilli()+59999)/60000))})
 	}
 	sort.Slice(temps, func(i, j int) bool { return temps[i].Name < temps[j].Name })
 	return map[string]any{"items": l, "temps": temps, "apps": apps, "doms": keys(e.st.BlockDoms), "ips": keys(e.st.BlockIPs), "allow": keys(e.st.AllowDoms),
 		"background": !e.st.CloseQuits, "autostart": e.st.Autostart, "old": oldBackup(),
-		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "updates": !e.st.NoUpdates, "checked": e.checked, "ignored": len(e.st.Ignored)}
+		"autofix": e.st.AutoFix, "notify": !e.st.NoNotify, "updates": !e.st.NoUpdates, "checked": e.checked, "ignored": len(e.st.Ignored), "lang": e.st.Lang}
 }
 
 func (e *Engine) icon(id string) *rgba {
@@ -545,16 +568,16 @@ func (e *Engine) export() (any, error) {
 	p := filepath.Join(dir, "Chivato "+time.Now().Format("2006-01-02 15.04.05")+".csv")
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
-		return nil, fmt.Errorf("no se puede guardar el archivo: %w", err)
+		return nil, errT("no se puede guardar el archivo: %w", err)
 	}
 	defer f.Close()
 	f.WriteString("\xef\xbb\xbf")
 	c := csv.NewWriter(f)
 	c.Comma = ';'
-	c.Write([]string{"Aplicación", "Destino", "IP", "Puerto", "Protocolo", "Tipo", "Empresa", "Bajada (bytes)", "Subida (bytes)", "Primera vez", "Última vez"})
+	c.Write([]string{tr("Aplicación"), tr("Destino"), "IP", tr("Puerto"), tr("Protocolo"), tr("Tipo"), tr("Empresa"), tr("Bajada (bytes)"), tr("Subida (bytes)"), tr("Primera vez"), tr("Última vez")})
 	for _, f := range e.flowList(100000) {
 		ts := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02 15:04:05") }
-		cat := map[string]string{"": "Normal", "tele": "Telemetría", "ads": "Publicidad", "ana": "Analítica", "lan": "Red local"}[f.Cat]
+		cat := map[string]string{"": "Normal", "tele": tr("Telemetría"), "ads": tr("Publicidad"), "ana": tr("Analítica"), "lan": tr("Red local")}[f.Cat]
 		dom := f.Dom
 		if dom != "" && strings.ContainsAny(dom[:1], "=+-@") {
 			dom = "'" + dom

@@ -1,7 +1,5 @@
 package main
 
-import "fmt"
-
 // Qué cambia cada protección.
 type regVal struct {
 	Root, Path, Name string
@@ -55,19 +53,19 @@ func protectList() (l []ProtInfo) {
 	for _, p := range prots {
 		i := ProtInfo{ID: p.id, Title: p.title, Desc: p.desc, Note: p.note}
 		for _, s := range p.svcs {
-			i.Details = append(i.Details, "Servicio "+s+": desactivado")
+			i.Details = append(i.Details, trf("Servicio %s: desactivado", s))
 		}
 		for _, s := range p.tasks {
-			i.Details = append(i.Details, "Tarea "+s+": desactivada")
+			i.Details = append(i.Details, trf("Tarea %s: desactivada", s))
 		}
 		if p.fwSvc != "" {
-			i.Details = append(i.Details, "Firewall: servicio "+p.fwSvc+" sin salida")
+			i.Details = append(i.Details, trf("Firewall: servicio %s sin salida", p.fwSvc))
 		}
 		for _, s := range p.exes {
-			i.Details = append(i.Details, "Firewall: "+s+" sin salida")
+			i.Details = append(i.Details, trf("Firewall: %s sin salida", s))
 		}
 		for _, r := range p.regs {
-			i.Details = append(i.Details, fmt.Sprintf(`Registro %s\%s\%s = %v`, r.Root, r.Path, r.Name, r.Val))
+			i.Details = append(i.Details, trf("Registro %s\\%s\\%s = %v", r.Root, r.Path, r.Name, r.Val))
 		}
 		l = append(l, i)
 	}

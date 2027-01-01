@@ -37,12 +37,12 @@ func (s *Sum) add(x *Sum) {
 
 func (v Event) text() string {
 	if v.Dom == "" {
-		return v.Text
+		return evText(v.Text)
 	}
 	if v.N == 1 {
-		return v.Dom + " bloqueado"
+		return trf("%s bloqueado", v.Dom)
 	}
-	return fmt.Sprintf("%s bloqueado %d veces", v.Dom, v.N)
+	return trf("%s bloqueado %d veces", v.Dom, v.N)
 }
 
 // cutEvent apunta un intento bloqueado: una sola línea por dominio y día.
@@ -64,9 +64,9 @@ func when(now, t time.Time) string {
 	case 0:
 		return t.Format("15:04")
 	case 1:
-		return "ayer"
+		return tr("ayer")
 	}
-	return fmt.Sprintf("%d %s", t.Day(), mo[t.Month()-1])
+	return dayMonth(t)
 }
 
 // ---------- Quién te rastrea ----------
@@ -128,7 +128,7 @@ func (e *Engine) owners(now time.Time) []ownerRow {
 				any = true
 				r.Blocked = r.Blocked && e.domBlocked(d)
 				if x, ok := lookup(sideEffects, d); ok {
-					r.Effect = x
+					r.Effect = tr(x)
 				}
 			}
 		}
@@ -160,7 +160,7 @@ func (e *Engine) blockOwner(o string, on bool) error {
 	}
 	e.mu.Unlock()
 	if r == nil {
-		return fmt.Errorf("no se han visto rastreadores de %s esta semana", o)
+		return errT("no se han visto rastreadores de %s esta semana", o)
 	}
 	var errs []string
 	if o == "Microsoft" {
@@ -169,7 +169,7 @@ func (e *Engine) blockOwner(o string, on bool) error {
 		}
 	}
 	if on && len(doms) > 0 {
-		if err := e.blockDomains(doms, "Bloquear a "+o); err != nil {
+		if err := e.blockDomains(doms, "a "+o); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -270,7 +270,7 @@ func (e *Engine) country(geo, days int) []dstRow {
 	l := []dstRow{}
 	for k, s := range m {
 		i := strings.LastIndexByte(k, '|')
-		r := dstRow{App: k[:i], Dom: k[i+1:], Kind: "domain", V: s.Down + s.Up, Trk: s.Trk}
+		r := dstRow{App: shown(k[:i]), Dom: k[i+1:], Kind: "domain", V: s.Down + s.Up, Trk: s.Trk}
 		if _, err := netip.ParseAddr(r.Dom); err == nil {
 			r.Kind, r.Blocked = "ip", e.st.BlockIPs[r.Dom]
 		} else {
@@ -335,7 +335,7 @@ func (e *Engine) block(kind, v string, on bool) error {
 	case "domain":
 		return e.BlockDomain(v, on)
 	}
-	return fmt.Errorf("petición desconocida")
+	return errT("petición desconocida")
 }
 
 func (e *Engine) allowFor(kind, v string, d time.Duration) error {
@@ -356,7 +356,7 @@ func (e *Engine) allowFor(kind, v string, d time.Duration) error {
 	}
 	e.mu.Unlock()
 	if !on {
-		return fmt.Errorf("%s no está bloqueado", v)
+		return errT("%s no está bloqueado", v)
 	}
 	if err := e.block(kind, v, false); err != nil {
 		e.dropTemp(kind, v)

@@ -342,6 +342,17 @@ func iconPix(hic uintptr) *rgba {
 
 // ---------- Utilidades del sistema ----------
 
+// systemEnglish: fuera de España y Latinoamérica la app se ve en inglés. En un Windows en catalán,
+// euskera o gallego se usa el español.
+func systemEnglish() bool {
+	r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
+	switch r & 0x3ff {
+	case 0x0a, 0x03, 0x2d, 0x56:
+		return false
+	}
+	return true
+}
+
 // sysCmd ejecuta una herramienta de System32 sin abrir ventana. args va literal.
 func sysCmd(exe, args string) (string, error) {
 	p := filepath.Join(os.Getenv("SystemRoot"), "System32", exe)
@@ -370,7 +381,7 @@ func fwExists(name string) bool {
 
 func fwRule(name, cond string, on bool, dirs ...string) error {
 	if strings.ContainsAny(name+strings.ReplaceAll(cond, `"`, ""), "\"\r\n") {
-		return fmt.Errorf("nombre no válido para una regla")
+		return errT("nombre no válido para una regla")
 	}
 	if fwExists(name) {
 		if _, err := sysCmd("netsh.exe", `advfirewall firewall delete rule name="`+name+`"`); err != nil {

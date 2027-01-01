@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -12,7 +11,7 @@ import (
 // Avisa de que hay una versión nueva. No descarga ni instala nada: el programa
 // funciona como administrador y no debe ejecutar por su cuenta algo bajado de internet.
 
-const version = "1.4.0"
+const version = "1.5.0"
 
 var (
 	releases   = "https://github.com/bogdanturcu13/Chivato/releases"
@@ -45,12 +44,12 @@ func lastVersion() (string, error) {
 	r.Header.Set("User-Agent", "Chivato")
 	res, err := updateHTTP.Do(r)
 	if err != nil {
-		return "", fmt.Errorf("no se ha podido conectar con GitHub")
+		return "", errT("no se ha podido conectar con GitHub")
 	}
 	res.Body.Close()
 	m := tagRe.FindStringSubmatch(res.Header.Get("Location"))
 	if m == nil {
-		return "", fmt.Errorf("GitHub no ha indicado cuál es la última versión")
+		return "", errT("GitHub no ha indicado cuál es la última versión")
 	}
 	return m[1], nil
 }
@@ -68,7 +67,7 @@ func (e *Engine) checkUpdate() error {
 	}
 	if v != e.latest {
 		e.latest = v
-		e.notify("Versión "+v+" disponible", "Abre Chivato para descargarla.")
+		e.notify(trf("Versión %s disponible", v), tr("Abre Chivato para descargarla."))
 	}
 	return nil
 }
@@ -91,7 +90,7 @@ func (e *Engine) openUpdate() error {
 	v := e.latest
 	e.mu.Unlock()
 	if v == "" {
-		return fmt.Errorf("no hay ninguna versión nueva")
+		return errT("no hay ninguna versión nueva")
 	}
 	return openURL(releases + "/tag/v" + v)
 }

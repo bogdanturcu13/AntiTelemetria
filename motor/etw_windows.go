@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
 	"net/netip"
 	"runtime"
 	"strings"
@@ -114,7 +113,7 @@ func trace() error {
 	var h uint64
 	start := adv.NewProc("StartTraceW")
 	if r, _, _ := start.Call(uintptr(unsafe.Pointer(&h)), uintptr(unsafe.Pointer(u16(sessionName))), uintptr(unsafe.Pointer(newProps()))); r != 0 {
-		return fmt.Errorf("Windows no deja iniciar la captura (%v)", syscall.Errno(r))
+		return errT("Windows no deja iniciar la captura (%v)", syscall.Errno(r))
 	}
 	defer stopTrace()
 	for _, g := range []struct {
@@ -122,13 +121,13 @@ func trace() error {
 		kw uintptr
 	}{{&guidProc, 0x10}, {&guidNet, 0}, {&guidDNS, 0}} {
 		if r, _, _ := adv.NewProc("EnableTraceEx2").Call(uintptr(h), uintptr(unsafe.Pointer(g.id)), 1, 4, g.kw, 0, 0, 0); r != 0 {
-			return fmt.Errorf("no se pudo activar una fuente de datos (%v)", syscall.Errno(r))
+			return errT("no se pudo activar una fuente de datos (%v)", syscall.Errno(r))
 		}
 	}
 	lf := &logFile{logger: u16(sessionName), mode: 0x100 | 0x10000000, cb: eventCB}
 	th, _, err := adv.NewProc("OpenTraceW").Call(uintptr(unsafe.Pointer(lf)))
 	if th == ^uintptr(0) {
-		return fmt.Errorf("no se pudo abrir la captura (%v)", err)
+		return errT("no se pudo abrir la captura (%v)", err)
 	}
 	theE.mu.Lock()
 	theE.capErr = ""
@@ -136,7 +135,7 @@ func trace() error {
 	t := uint64(th)
 	r, _, _ := adv.NewProc("ProcessTrace").Call(uintptr(unsafe.Pointer(&t)), 1, 0, 0)
 	adv.NewProc("CloseTrace").Call(th)
-	return fmt.Errorf("la captura se ha detenido (código %d); reintentando", r)
+	return errT("la captura se ha detenido (código %d); reintentando", r)
 }
 
 var eventCB = syscall.NewCallback(func(r *eventRecord) uintptr {

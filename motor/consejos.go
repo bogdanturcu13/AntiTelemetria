@@ -19,6 +19,7 @@ type advice struct {
 	Doms   []string `json:"doms"`
 	Prot   string   `json:"prot"`
 	Bytes  uint64   `json:"bytes"`
+	what   string   // lo que se apunta en la actividad, sin traducir
 }
 
 // Qué puede notar el usuario al bloquear cada servicio. Sin entrada: nada visible conocido.
@@ -58,17 +59,21 @@ func size(n uint64) string {
 		i++
 	}
 	if v < 9.95 && i > 0 {
-		return strings.Replace(strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0"), ".", ",", 1) + " " + u[i]
+		s := strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0")
+		if !english.Load() {
+			s = strings.Replace(s, ".", ",", 1)
+		}
+		return s + " " + u[i]
 	}
 	return fmt.Sprintf("%.0f %s", v, u[i])
 }
 
 func list(l []string, max int) string {
 	if len(l) > max {
-		return strings.Join(l[:max], ", ") + fmt.Sprintf(" y %d más", len(l)-max)
+		return trf("%s y %d más", strings.Join(l[:max], ", "), len(l)-max)
 	}
 	if len(l) > 1 {
-		return strings.Join(l[:len(l)-1], ", ") + " y " + l[len(l)-1]
+		return trf("%s y %s", strings.Join(l[:len(l)-1], ", "), l[len(l)-1])
 	}
 	return strings.Join(l, "")
 }
@@ -125,13 +130,13 @@ func (e *Engine) advise() []advice {
 		}
 	}
 	if !on("win") {
-		why := "Windows trae activado un servicio que envía datos de uso a Microsoft."
+		why := tr("Windows trae activado un servicio que envía datos de uso a Microsoft.")
 		if diag > 0 {
-			why = fmt.Sprintf("El servicio de diagnóstico de Windows ha movido %s esta semana.", size(diag))
+			why = trf("El servicio de diagnóstico de Windows ha movido %s esta semana.", size(diag))
 		} else if msN > 0 {
-			why = fmt.Sprintf("Se han visto envíos a %d direcciones de telemetría de Microsoft esta semana.", msN)
+			why = trf("Se han visto envíos a %d direcciones de telemetría de Microsoft esta semana.", msN)
 		}
-		add(advice{ID: "prot:win", Title: "Bloquear la telemetría de Windows", Why: why, Effect: "Windows Update, Defender y la Store siguen funcionando.", Safe: true, Button: "Activar", Prot: "win", Bytes: max(diag, ms) + 1<<40})
+		add(advice{ID: "prot:win", Title: tr("Bloquear la telemetría de Windows"), Why: why, Effect: tr("Windows Update, Defender y la Store siguen funcionando."), Safe: true, Button: tr("Activar"), Prot: "win", Bytes: max(diag, ms) + 1<<40})
 	}
 	type group struct {
 		owner, cat string
@@ -171,34 +176,37 @@ func (e *Engine) advise() []advice {
 	}
 	if !e.st.Trackers && len(known) >= 3 {
 		sort.Strings(known)
-		add(advice{ID: "prot:trackers", Title: "Bloquear los rastreadores conocidos", Why: fmt.Sprintf("Esta semana se han usado %d de los %d dominios de la lista, como %s.", len(known), len(hostsTrackers), list(known, 2)),
-			Effect: "Alguna web puede pedirte que desactives el bloqueador.", Safe: true, Button: "Activar", Prot: "trackers", Bytes: 1 << 39})
+		add(advice{ID: "prot:trackers", Title: tr("Bloquear los rastreadores conocidos"), Why: trf("Esta semana se han usado %d de los %d dominios de la lista, como %s.", len(known), len(hostsTrackers), list(known, 2)),
+			Effect: tr("Alguna web puede pedirte que desactives el bloqueador."), Safe: true, Button: tr("Activar"), Prot: "trackers", Bytes: 1 << 39})
 	}
 	for k, g := range gs {
 		sort.Strings(g.apps)
 		sort.Strings(g.doms)
-		who := "Alguna aplicación"
+		who := tr("Alguna aplicación")
 		if len(g.apps) > 0 {
-			who = list(g.apps, 2)
+			l := make([]string, len(g.apps))
+			for i, a := range g.apps {
+				l[i] = shown(a)
+			}
+			who = list(l, 2)
 		}
-		verb := "envía"
+		what := map[string]string{"tele": tr("datos de uso y errores"), "ana": tr("datos de seguimiento"), "ads": tr("datos para publicidad")}[g.cat]
+		why := trf("%s envía %s a %s", who, what, g.owner)
 		if len(g.apps) > 1 {
-			verb = "envían"
-		}
-		what := map[string]string{"tele": "datos de uso y errores", "ana": "datos de seguimiento", "ads": "datos para publicidad"}[g.cat]
-		why := fmt.Sprintf("%s %s %s a %s", who, verb, what, g.owner)
-		if len(g.apps) == 1 && g.apps[0] == g.owner {
-			why = fmt.Sprintf("%s envía %s a sus propios servidores", who, what)
+			why = trf("%s envían %s a %s", who, what, g.owner)
+		} else if len(g.apps) == 1 && g.apps[0] == g.owner {
+			why = trf("%s envía %s a sus propios servidores", who, what)
 		}
 		if g.n > 0 {
-			why += fmt.Sprintf(": %s esta semana", size(g.n))
+			why = trf("%s: %s esta semana", why, size(g.n))
 		}
-		a := advice{ID: "dom:" + k, Title: map[string]string{"tele": "Bloquear la telemetría de ", "ana": "Bloquear el seguimiento de ", "ads": "Bloquear la publicidad de "}[g.cat] + g.owner,
-			Why: why + ".", Effect: g.effect, Safe: g.effect == "", Button: "Bloquear", Doms: g.doms, Bytes: g.n}
+		a := advice{ID: "dom:" + k, Title: map[string]string{"tele": trf("Bloquear la telemetría de %s", g.owner), "ana": trf("Bloquear el seguimiento de %s", g.owner), "ads": trf("Bloquear la publicidad de %s", g.owner)}[g.cat],
+			what: map[string]string{"tele": "la telemetría de ", "ana": "el seguimiento de ", "ads": "la publicidad de "}[g.cat] + g.owner,
+			Why:  why + ".", Effect: tr(g.effect), Safe: g.effect == "", Button: tr("Bloquear"), Doms: g.doms, Bytes: g.n}
 		if a.Effect == "" {
-			a.Effect = "No se conocen efectos visibles."
+			a.Effect = tr("No se conocen efectos visibles.")
 			if g.cat == "ads" {
-				a.Effect = "Alguna web puede pedirte que desactives el bloqueador."
+				a.Effect = tr("Alguna web puede pedirte que desactives el bloqueador.")
 			}
 		}
 		add(a)
@@ -220,20 +228,20 @@ func (e *Engine) advise() []advice {
 		}
 		if len(br) > 0 {
 			sort.Strings(br)
-			s := "se salta"
+			why := trf("%s se salta el DNS de Windows, así que los bloqueos de dominios no funcionan en él.", br[0])
 			if len(br) > 1 {
-				s = "se saltan"
+				why = trf("%s se saltan el DNS de Windows, así que los bloqueos de dominios no funcionan en ellos.", list(br, 3))
 			}
-			add(advice{ID: "prot:dns", Title: "Aplicar los bloqueos también al navegador", Why: fmt.Sprintf("%s %s el DNS de Windows, así que los bloqueos de dominios no funcionan en %s.", list(br, 3), s, map[bool]string{true: "ellos", false: "él"}[len(br) > 1]),
-				Effect: "Tu operadora podrá ver qué dominios visitas, salvo que cifres el DNS en Windows.", Button: "Activar", Prot: "dns", Bytes: 1 << 38})
+			add(advice{ID: "prot:dns", Title: tr("Aplicar los bloqueos también al navegador"), Why: why,
+				Effect: tr("Tu operadora podrá ver qué dominios visitas, salvo que cifres el DNS en Windows."), Button: tr("Activar"), Prot: "dns", Bytes: 1 << 38})
 		}
 	}
 	if on("win") {
 		for _, p := range [][3]string{
-			{"tasks", "Desactivar las tareas de diagnóstico", "Preparan en segundo plano los datos que Windows envía."},
-			{"ads", "Apagar la publicidad personalizada", "Windows usa un identificador tuyo para personalizar anuncios y sugerencias."}} {
+			{"tasks", tr("Desactivar las tareas de diagnóstico"), tr("Preparan en segundo plano los datos que Windows envía.")},
+			{"ads", tr("Apagar la publicidad personalizada"), tr("Windows usa un identificador tuyo para personalizar anuncios y sugerencias.")}} {
 			if !on(p[0]) {
-				add(advice{ID: "prot:" + p[0], Title: p[1], Why: p[2], Effect: "No se conocen efectos visibles.", Safe: true, Button: "Activar", Prot: p[0]})
+				add(advice{ID: "prot:" + p[0], Title: p[1], Why: p[2], Effect: tr("No se conocen efectos visibles."), Safe: true, Button: tr("Activar"), Prot: p[0]})
 			}
 		}
 	}
@@ -255,13 +263,13 @@ func (e *Engine) follow(id string) error {
 		if a.Prot != "" {
 			return e.Protect(a.Prot, true)
 		}
-		return e.blockDomains(a.Doms, a.Title)
+		return e.blockDomains(a.Doms, a.what)
 	}
-	return fmt.Errorf("esa recomendación ya no está disponible")
+	return errT("esa recomendación ya no está disponible")
 }
 
 // blockDomains bloquea varios dominios con una sola escritura del archivo hosts.
-func (e *Engine) blockDomains(ds []string, title string) error {
+func (e *Engine) blockDomains(ds []string, what string) error {
 	e.ruleMu.Lock()
 	defer e.ruleMu.Unlock()
 	e.mu.Lock()
@@ -289,7 +297,7 @@ func (e *Engine) blockDomains(ds []string, title string) error {
 		}
 		return err
 	}
-	e.event("block", "Has bloqueado "+strings.TrimPrefix(title, "Bloquear "), "")
+	e.event("block", "Has bloqueado "+what, "")
 	return e.save()
 }
 
@@ -316,5 +324,5 @@ func join(errs []string) error {
 	if len(errs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("parte de los cambios ha fallado: %s", strings.Join(errs, "; "))
+	return errT("parte de los cambios ha fallado: %s", strings.Join(errs, "; "))
 }
