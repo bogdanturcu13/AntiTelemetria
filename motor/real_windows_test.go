@@ -83,7 +83,18 @@ func TestRealTraffic(t *testing.T) {
 	step("bloquear dominio", e.BlockDomain("example.com", true), true)
 	step("permitir dominio", e.BlockDomain("example.com", false), false)
 	step("cortar internet", e.Cut(true), true)
-	step("restablecer internet", e.Cut(false), false)
+	if err := e.Cut(false); err != nil {
+		t.Fatal("restablecer internet: ", err)
+	}
+	// Windows puede tardar unos segundos en volver a preguntar al DNS que no respondía.
+	t0 := time.Now()
+	for err = curl("https://example.com/"); err != nil && time.Since(t0) < 20*time.Second; err = curl("https://example.com/") {
+		time.Sleep(time.Second)
+	}
+	if err != nil {
+		t.Fatal("restablecer internet: ", err)
+	}
+	t.Logf("internet vuelve en %.1f s", time.Since(t0).Seconds())
 }
 
 func TestRealProtect(t *testing.T) {
