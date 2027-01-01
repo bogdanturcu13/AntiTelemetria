@@ -15,7 +15,9 @@ import (
 var english atomic.Bool
 
 // setLang elige el idioma: es, en o, si está vacío, el de Windows.
-func setLang(l string) { english.Store(l == "en" || l != "es" && systemEnglish()) }
+func setLang(l string) { english.Store(l == "en" || l != "es" && windowsEnglish()) }
+
+var windowsEnglish = systemEnglish // las pruebas lo fijan
 
 func tr(es string) string {
 	if english.Load() {

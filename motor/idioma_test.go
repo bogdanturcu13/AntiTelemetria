@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+// Las pruebas comparan textos en español, sea cual sea el idioma del equipo.
+func TestMain(m *testing.M) {
+	windowsEnglish = func() bool { return false }
+	os.Exit(m.Run())
+}
+
 func inEnglish(t *testing.T) {
 	english.Store(true)
 	t.Cleanup(func() { english.Store(false) })
@@ -116,13 +122,17 @@ func TestChooseLanguage(t *testing.T) {
 	defer english.Store(false)
 	e := eng4(t)
 	eng = e
-	for l, want := range map[string]bool{"en": true, "es": false} {
+	windowsEnglish = func() bool { return true }
+	defer func() { windowsEnglish = func() bool { return false } }()
+	for l, want := range map[string]bool{"en": true, "es": false, "": true} {
 		if _, err := api("setting", req{ID: "lang", Value: l}); err != nil || english.Load() != want || e.st.Lang != l {
 			t.Error(l, err)
 		}
 	}
+	// Elegido español en un Windows en inglés: se recuerda al volver a abrir.
+	api("setting", req{ID: "lang", Value: "es"})
 	english.Store(true)
-	if _, err := newEngine(e.dir); err != nil || english.Load() != (e.st.Lang == "en") {
+	if _, err := newEngine(e.dir); err != nil || english.Load() {
 		t.Error("no recuerda el idioma", err)
 	}
 }
