@@ -1,6 +1,8 @@
 //! Gráficas. Las líneas y barras son de egui_plot.
 use crate::{
+    idioma::tr,
     motor::{Hist, Snap},
+    trf,
     ui::{bytes, ps, Color},
 };
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, Ui};
@@ -84,15 +86,15 @@ pub fn barras(ui: &mut Ui, h: &Hist, k: &Color) {
         .show(ui, |p| {
             let max = h.bars.iter().map(|b| b.down + b.up).max().unwrap_or(0).max(1000) as f64;
             p.set_plot_bounds(PlotBounds::from_min_max([-0.6, 0.0], [n as f64 - 0.4, max * 1.1]));
-            let abajo = BarChart::new("Bajada", h.bars.iter().enumerate().map(|(i, b)| Bar::new(i as f64, b.down as f64).width(0.62).fill(k.down).stroke(Stroke::NONE)).collect()).color(k.down).allow_hover(false);
-            let arriba = BarChart::new("Subida", h.bars.iter().enumerate().map(|(i, b)| Bar::new(i as f64, b.up as f64).width(0.62).fill(k.up).stroke(Stroke::NONE)).collect()).color(k.up).allow_hover(false).stack_on(&[&abajo]);
+            let abajo = BarChart::new(tr("Bajada"), h.bars.iter().enumerate().map(|(i, b)| Bar::new(i as f64, b.down as f64).width(0.62).fill(k.down).stroke(Stroke::NONE)).collect()).color(k.down).allow_hover(false);
+            let arriba = BarChart::new(tr("Subida"), h.bars.iter().enumerate().map(|(i, b)| Bar::new(i as f64, b.up as f64).width(0.62).fill(k.up).stroke(Stroke::NONE)).collect()).color(k.up).allow_hover(false).stack_on(&[&abajo]);
             p.bar_chart(abajo);
             p.bar_chart(arriba);
             p.pointer_coordinate().map(|c| c.x.round() as i64)
         });
     if let Some(i) = r.inner.filter(|i| *i >= 0 && (*i as usize) < n) {
         let (l, d, u, t, c) = &datos[i as usize];
-        r.response.on_hover_text_at_pointer(format!("{l}\nBajada {}\nSubida {}\nRastreadores {}\nBloqueados {c}", bytes(*d), bytes(*u), bytes(*t)));
+        r.response.on_hover_text_at_pointer(trf!("{}\nBajada {}\nSubida {}\nRastreadores {}\nBloqueados {}", l, bytes(*d), bytes(*u), bytes(*t), c));
     }
 }
 

@@ -1,5 +1,5 @@
 //! Pantallas de la aplicación.
-use crate::{graficas as g, mapa, motor::*, Aviso};
+use crate::{graficas as g, idioma::{ingles, tr}, mapa, motor::*, trf, Aviso};
 use base64::Engine as _;
 use egui::{pos2, vec2, Align, Align2, Button, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, UiBuilder, Vec2};
 use egui_extras::{Column, TableBuilder};
@@ -44,7 +44,7 @@ pub fn bytes(n: u64) -> String {
         v /= 1000.0;
         i += 1;
     }
-    let s = if v < 9.95 && i > 0 { format!("{v:.1}").replace('.', ",").trim_end_matches(",0").to_string() } else { format!("{v:.0}") };
+    let s = if v < 9.95 && i > 0 { { let s = format!("{v:.1}"); let s = s.trim_end_matches(".0"); if ingles() { s.to_string() } else { s.replace('.', ",") } } } else { format!("{v:.0}") };
     format!("{s} {}", u[i])
 }
 pub fn ps(n: u64) -> String {
@@ -60,8 +60,8 @@ fn num(n: u64) -> String {
     let s = n.to_string();
     let mut o = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && s.len() > 4 && (s.len() - i) % 3 == 0 {
-            o.push('.');
+        if i > 0 && (s.len() > 4 || ingles()) && (s.len() - i) % 3 == 0 {
+            o.push(if ingles() { ',' } else { '.' });
         }
         o.push(ch);
     }
@@ -72,11 +72,11 @@ pub fn rastreador(c: &str) -> bool {
 }
 fn tipo(c: &str) -> &'static str {
     match c {
-        "tele" => "Telemetría",
-        "ads" => "Publicidad",
-        "ana" => "Analítica",
-        "lan" => "Red local",
-        _ => "Normal",
+        "tele" => tr("Telemetría"),
+        "ads" => tr("Publicidad"),
+        "ana" => tr("Analítica"),
+        "lan" => tr("Red local"),
+        _ => tr("Normal"),
     }
 }
 fn coincide(q: &str, v: &[&str]) -> bool {
@@ -89,11 +89,12 @@ fn compara(a: u64, b: u64, dias: u32) -> String {
     if b == 0 {
         return String::new();
     }
-    let q = match dias { 1 => "el día anterior".to_string(), 7 => "la semana anterior".into(), n => format!("los {n} días anteriores") };
+    let q = match dias { 1 => tr("el día anterior").to_string(), 7 => tr("la semana anterior").to_string(), n => trf!("los {} días anteriores", n) };
     match ((a as f64 / b as f64 - 1.0) * 100.0).round() as i64 {
-        0 => format!("Igual que {q}"),
-        p if p > 999 => format!("Más de 10 veces {q}"),
-        p => format!("{} % {} que {q}", p.abs(), if p > 0 { "más" } else { "menos" }),
+        0 => trf!("Igual que {}", q),
+        p if p > 999 => trf!("Más de 10 veces {}", q),
+        p if p > 0 => trf!("{} % más que {}", p, q),
+        p => trf!("{} % menos que {}", -p, q),
     }
 }
 
@@ -449,15 +450,16 @@ impl Ui {
                         self.avisar(t);
                     }
                 }
-                (Fin::Exportado, Ok(v)) => self.avisar(format!("Guardado en {}", v["path"].as_str().unwrap_or(""))),
+                (Fin::Exportado, Ok(v)) => self.avisar(trf!("Guardado en {}", v["path"].as_str().unwrap_or(""))),
                 (Fin::Texto, Ok(v)) => self.avisar(v["text"].as_str().unwrap_or("").to_string()),
                 (Fin::Revertido, Ok(v)) => match v["errors"].as_str().unwrap_or("") {
-                    "" => self.avisar("Todo restaurado. Reinicia el PC para completarlo."),
-                    e => self.avisar(format!("No se ha podido deshacer todo: {e}")),
+                    "" => self.avisar(tr("Todo restaurado. Reinicia el PC para completarlo.")),
+                    e => self.avisar(trf!("No se ha podido deshacer todo: {}", e)),
                 },
                 (Fin::Recargar, _) => self.pedir("home", Value::Null, Fin::Casa),
             }
             self.s = leer("snap", Value::Null);
+            crate::idioma::poner(self.s.english);
             self.cargar();
         }
     }
@@ -471,10 +473,10 @@ impl Ui {
     }
 
     fn bloquear(&mut self, kind: &str, v: &str, on: bool) {
-        let a = Acc::Pedir("block", json!({"Kind": kind, "Value": v, "On": on}), if on { "Bloqueado" } else { "Desbloqueado" }.into());
+        let a = Acc::Pedir("block", json!({"Kind": kind, "Value": v, "On": on}), if on { tr("Bloqueado") } else { tr("Desbloqueado") }.into());
         if kind == "app" && on {
             if let Some(p) = self.s.apps.iter().find(|a| a.id == v).filter(|a| a.path.to_lowercase().contains("\\windows\\")) {
-                self.preg = Some(Pregunta { texto: format!("{} forma parte de Windows. Si la bloqueas pueden dejar de funcionar las actualizaciones, el antivirus u otras funciones.\n\nPuedes desbloquearla después.", p.name), boton: "Bloquear de todas formas", acc: a });
+                self.preg = Some(Pregunta { texto: trf!("{} forma parte de Windows. Si la bloqueas pueden dejar de funcionar las actualizaciones, el antivirus u otras funciones.\n\nPuedes desbloquearla después.", p.name), boton: tr("Bloquear de todas formas"), acc: a });
                 return;
             }
         }
@@ -483,7 +485,7 @@ impl Ui {
 
     /// Permite algo bloqueado durante 10 minutos; después se vuelve a bloquear solo.
     fn un_rato(&mut self, kind: &str, v: &str) {
-        self.hacer(Acc::Pedir("allowfor", json!({"Kind": kind, "Value": v}), "Desbloqueado 10 minutos. Después se vuelve a bloquear.".into()));
+        self.hacer(Acc::Pedir("allowfor", json!({"Kind": kind, "Value": v}), tr("Desbloqueado 10 minutos. Después se vuelve a bloquear.").into()));
     }
 
     // ---------- Piezas ----------
@@ -523,7 +525,7 @@ impl Ui {
             p.rect_stroke(r.expand(2.0), 11.0, Stroke::new(1.5_f32, k.ink), StrokeKind::Outside);
         }
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, nombre));
-        resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(if on { "Encendido" } else { "Apagado" }).clicked()
+        resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(if on { tr("Encendido") } else { tr("Apagado") }).clicked()
     }
 
     fn segmento(&self, ui: &mut egui::Ui, ops: &[&str], act: usize) -> Option<usize> {
@@ -658,14 +660,14 @@ impl Ui {
             let s = &self.s;
             // Avisos: solo cuando hay algo que hacer.
             let m = if s.cut {
-                Some(("Internet está cortado para todo el PC.".to_string(), "Restablecer", "cut", json!({"On": false})))
+                Some((tr("Internet está cortado para todo el PC.").to_string(), tr("Restablecer"), "cut", json!({"On": false})))
             } else if !s.drift.is_empty() {
                 let t: Vec<&str> = s.drift.iter().map(|d| d.title.as_str()).collect();
-                Some((format!("Se han desactivado protecciones: {}.", t.join(", ")), "Volver a activar", "repair", Value::Null))
+                Some((trf!("Se han desactivado protecciones: {}.", t.join(", ")), tr("Volver a activar"), "repair", Value::Null))
             } else if s.paused {
-                Some(("La vigilancia está en pausa y no se registra el tráfico. Los bloqueos siguen activos.".into(), "Reanudar", "pause", json!({"On": false})))
+                Some((tr("La vigilancia está en pausa y no se registra el tráfico. Los bloqueos siguen activos.").into(), tr("Reanudar"), "pause", json!({"On": false})))
             } else if !s.err.is_empty() {
-                Some((format!("No se miden los datos: {}. Solo se ven las conexiones abiertas.", s.err), "", "", Value::Null))
+                Some((trf!("No se miden los datos: {}. Solo se ven las conexiones abiertas.", s.err), "", "", Value::Null))
             } else {
                 None
             };
@@ -725,11 +727,11 @@ impl Ui {
                 ui.label(&p.texto);
                 ui.add_space(16.0);
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    let b = if matches!(p.boton, "Activar" | "Abrir GitHub") { Button::new(RichText::new(p.boton).color(Color32::WHITE)).fill(k.brand) } else { Button::new(RichText::new(p.boton).color(k.cut)) };
+                    let b = if p.boton == tr("Activar") || p.boton == tr("Abrir GitHub") { Button::new(RichText::new(p.boton).color(Color32::WHITE)).fill(k.brand) } else { Button::new(RichText::new(p.boton).color(k.cut)) };
                     if ui.add(b).clicked() {
                         r = Some(true);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancelar")).clicked() {
                         r = Some(false);
                     }
                 });
@@ -757,7 +759,7 @@ impl Ui {
             ui.label(neg("Chivato", 15.0));
             ui.add_space(18.0);
             ui.spacing_mut().item_spacing.x = 0.0;
-            for (v, t) in [(Vista::Inicio, "Inicio"), (Vista::Conexiones, "Actividad"), (Vista::Proteccion, "Protección")] {
+            for (v, t) in [(Vista::Inicio, tr("Inicio")), (Vista::Conexiones, tr("Actividad")), (Vista::Proteccion, tr("Protección"))] {
                 let on = self.vista == v || v == Vista::Conexiones && matches!(self.vista, Vista::Mapa | Vista::Historial);
                 let gal = ui.painter().layout_no_wrap(t.into(), FontId::new(14.0, if on { FontFamily::Name("negrita".into()) } else { FontFamily::Proportional }), if on { k.ink } else { k.dim });
                 let (r, resp) = ui.allocate_exact_size(vec2(gal.size().x + 30.0, 48.0), Sense::click());
@@ -775,35 +777,35 @@ impl Ui {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("Más", |ui| {
+                ui.menu_button(tr("Más"), |ui| {
                     ui.set_min_width(190.0);
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let mut b = |t: &str, c: Color32| ui.add(Button::new(RichText::new(t).color(c)).frame_when_inactive(false).min_size(vec2(190.0, 30.0)).wrap_mode(egui::TextWrapMode::Extend)).clicked();
-                    if b("Red de casa", k.ink) {
+                    if b(tr("Red de casa"), k.ink) {
                         self.ir(Vista::Casa);
                     }
-                    if b("Ajustes", k.ink) {
+                    if b(tr("Ajustes"), k.ink) {
                         self.ir(Vista::Ajustes);
                     }
-                    if b(if self.s.paused { "Reanudar la vigilancia" } else { "Pausar la vigilancia" }, k.ink) {
+                    if b(if self.s.paused { tr("Reanudar la vigilancia") } else { tr("Pausar la vigilancia") }, k.ink) {
                         self.hacer(Acc::Pedir("pause", json!({"On": !self.s.paused}), String::new()));
                     }
-                    if !self.s.cut && b("Cortar internet", k.cut) {
-                        self.preg = Some(Pregunta { texto: "Todas las aplicaciones se quedarán sin conexión, también las llamadas y descargas en curso. Se restablece desde el aviso que aparece arriba o al cerrar el programa.".into(), boton: "Cortar internet", acc: Acc::Pedir("cut", json!({"On": true}), String::new()) });
+                    if !self.s.cut && b(tr("Cortar internet"), k.cut) {
+                        self.preg = Some(Pregunta { texto: tr("Todas las aplicaciones se quedarán sin conexión, también las llamadas y descargas en curso. Se restablece desde el aviso que aparece arriba o al cerrar el programa.").into(), boton: tr("Cortar internet"), acc: Acc::Pedir("cut", json!({"On": true}), String::new()) });
                     }
-                    if b("Cerrar programa", k.ink) {
-                        self.preg = Some(Pregunta { texto: "Dejará de registrarse el tráfico. Los bloqueos que hayas puesto siguen activos.".into(), boton: "Cerrar programa", acc: Acc::Salir });
+                    if b(tr("Cerrar programa"), k.ink) {
+                        self.preg = Some(Pregunta { texto: tr("Dejará de registrarse el tráfico. Los bloqueos que hayas puesto siguen activos.").into(), boton: tr("Cerrar programa"), acc: Acc::Salir });
                     }
                 });
                 if !self.s.update.is_empty() {
                     ui.add_space(8.0);
                     let v = self.s.update.clone();
-                    if ui.add(Button::new(RichText::new(format!("Descargar la {v}")).color(Color32::WHITE)).fill(k.brand)).on_hover_text("Hay una versión nueva").clicked() {
-                        self.preg = Some(Pregunta { texto: format!("Se abrirá GitHub para que descargues la versión {v}.\n\nAbre el instalador cuando lo tengas: cierra esta versión y pone la nueva. Se conservan los bloqueos, los ajustes y el historial."), boton: "Abrir GitHub", acc: Acc::Pedir("getupdate", Value::Null, String::new()) });
+                    if ui.add(Button::new(RichText::new(trf!("Descargar la {}", v)).color(Color32::WHITE)).fill(k.brand)).on_hover_text(tr("Hay una versión nueva")).clicked() {
+                        self.preg = Some(Pregunta { texto: trf!("Se abrirá GitHub para que descargues la versión {}.\n\nAbre el instalador cuando lo tengas: cierra esta versión y pone la nueva. Se conservan los bloqueos, los ajustes y el historial.", v), boton: tr("Abrir GitHub"), acc: Acc::Pedir("getupdate", Value::Null, String::new()) });
                     }
                 }
                 ui.add_space(14.0);
-                let t = if self.ocupado > 0 { "Aplicando…" } else if self.s.demo { "Demostración: datos inventados" } else { "" };
+                let t = if self.ocupado > 0 { tr("Aplicando…") } else if self.s.demo { tr("Demostración: datos inventados") } else { "" };
                 ui.label(RichText::new(t).small().color(k.dim));
             });
         });
@@ -869,27 +871,27 @@ impl Ui {
         ui.horizontal(|ui| {
             ui.set_height(56.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if tips > 0 && ui.add(Button::new(RichText::new("Ver qué bloquear").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(150.0, 38.0))).clicked() {
+                if tips > 0 && ui.add(Button::new(RichText::new(tr("Ver qué bloquear")).size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(150.0, 38.0))).clicked() {
                     self.ir(Vista::Proteccion);
                 }
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(neg(if trk == 0 { "Sin envíos a rastreadores esta semana".to_string() } else { format!("{} enviados a rastreadores esta semana", bytes(trk)) }, 22.0));
-                    ui.colored_label(k.dim, match tips { 0 => "No hay recomendaciones pendientes.".to_string(), 1 => "Hay 1 recomendación para reducirlos.".into(), n => format!("Hay {n} recomendaciones para reducirlos.") });
+                    ui.label(neg(if trk == 0 { tr("Sin envíos a rastreadores esta semana").to_string() } else { trf!("{} enviados a rastreadores esta semana", bytes(trk)) }, 22.0));
+                    ui.colored_label(k.dim, match tips { 0 => tr("No hay recomendaciones pendientes.").to_string(), 1 => tr("Hay 1 recomendación para reducirlos.").into(), n => trf!("Hay {} recomendaciones para reducirlos.", n) });
                 });
             });
         });
         ui.add_space(6.0);
         let h = self.s.today;
-        self.cifras(ui, 17.0, &[("Datos de hoy", bytes(h.down + h.up), String::new()), ("A rastreadores hoy", bytes(h.trk), String::new()), ("Intentos bloqueados hoy", num(h.cut), String::new())]);
+        self.cifras(ui, 17.0, &[(tr("Datos de hoy"), bytes(h.down + h.up), String::new()), (tr("A rastreadores hoy"), bytes(h.trk), String::new()), (tr("Intentos bloqueados hoy"), num(h.cut), String::new())]);
         ui.add_space(6.0);
         let (r, _) = ui.allocate_exact_size(vec2(w, 104.0), Sense::hover());
         self.caja(ui, r, Margin::symmetric(18, 10), |u| {
             u.horizontal(|ui| {
-                ui.colored_label(k.dim, "Tráfico ahora");
+                ui.colored_label(k.dim, tr("Tráfico ahora"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(neg(ps(self.s.rd + self.s.ru), 16.0)));
             });
-            g::linea(u, "trafico", "Bajada", &self.hist, 1, 300.0, k.down, &self.s, &k);
+            g::linea(u, "trafico", tr("Bajada"), &self.hist, 1, 300.0, k.down, &self.s, &k);
         });
         ui.add_space(12.0);
     }
@@ -897,13 +899,13 @@ impl Ui {
     fn titulo_apps(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.set_height(28.0);
-            ui.label(neg("Aplicaciones", 15.0));
+            ui.label(neg(tr("Aplicaciones"), 15.0));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(10.0);
-                Self::buscar(ui, &mut self.q[0], "Buscar", 150.0);
+                Self::buscar(ui, &mut self.q[0], tr("Buscar"), 150.0);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.add_space(4.0);
-                    ui.add(Label::new(RichText::new("Apaga una para dejarla sin internet").size(12.5).color(self.k.dim)).truncate())
+                    ui.add(Label::new(RichText::new(tr("Apaga una para dejarla sin internet")).size(12.5).color(self.k.dim)).truncate())
                 });
             });
         });
@@ -914,12 +916,12 @@ impl Ui {
         let k = self.k;
         ui.horizontal(|ui| {
             ui.set_height(28.0);
-            ui.label(neg("Quién te rastrea más", 15.0));
+            ui.label(neg(tr("Quién te rastrea más"), 15.0));
         });
         let mut acc = None;
         let l = &self.semana.trackers;
         if l.is_empty() {
-            ui.colored_label(k.dim, "No se ha visto ningún rastreador esta semana.");
+            ui.colored_label(k.dim, tr("No se ha visto ningún rastreador esta semana."));
         }
         let max = l.first().map_or(1, |x| x.v).max(1) as f32;
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -934,22 +936,22 @@ impl Ui {
             resp.on_hover_text_at_pointer(x.doms.iter().take(10).cloned().collect::<Vec<_>>().join("\n"));
             let mut u = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.right() - wb, r.top()), r.max)).id_salt(&x.n).layout(Layout::right_to_left(Align::Center)));
             if self.boton_bloqueo(&mut u, x.blocked) && self.ocupado == 0 {
-                let a = Acc::Pedir("blockowner", json!({"Value": x.n, "On": !x.blocked}), if x.blocked { format!("Rastreadores de {} desbloqueados", x.n) } else { format!("Rastreadores de {} bloqueados", x.n) });
-                acc = Some((a, (!x.blocked && !x.effect.is_empty()).then(|| format!("Se bloquearán los rastreadores de {}.\n\n{}\n\nSe puede deshacer.", x.n, x.effect))));
+                let a = Acc::Pedir("blockowner", json!({"Value": x.n, "On": !x.blocked}), if x.blocked { trf!("Rastreadores de {} desbloqueados", x.n) } else { trf!("Rastreadores de {} bloqueados", x.n) });
+                acc = Some((a, (!x.blocked && !x.effect.is_empty()).then(|| trf!("Se bloquearán los rastreadores de {}.\n\n{}\n\nSe puede deshacer.", x.n, x.effect))));
             }
         }
         match acc {
             Some((a, None)) => self.hacer(a),
-            Some((a, Some(t))) => self.preg = Some(Pregunta { texto: t, boton: "Bloquear", acc: a }),
+            Some((a, Some(t))) => self.preg = Some(Pregunta { texto: t, boton: tr("Bloquear"), acc: a }),
             None => {}
         }
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.set_height(28.0);
-            ui.label(neg("Actividad reciente", 15.0));
+            ui.label(neg(tr("Actividad reciente"), 15.0));
         });
         if self.s.events.is_empty() {
-            ui.colored_label(k.dim, "Todavía no hay actividad.");
+            ui.colored_label(k.dim, tr("Todavía no hay actividad."));
         }
         for e in self.s.events.iter().take(5) {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::hover());
@@ -970,7 +972,7 @@ impl Ui {
         l.sort_by(|a, b| (b.down + b.up).cmp(&(a.down + a.up)).then_with(|| a.id.cmp(&b.id)));
         if l.is_empty() {
             ui.add_space(20.0);
-            ui.colored_label(k.dim, if self.q[0].is_empty() { "Esperando tráfico…" } else { "Ninguna aplicación coincide con la búsqueda." });
+            ui.colored_label(k.dim, if self.q[0].is_empty() { tr("Esperando tráfico…") } else { tr("Ninguna aplicación coincide con la búsqueda.") });
             return;
         }
         let (mut cambio, mut abre) = (None, None);
@@ -987,18 +989,18 @@ impl Ui {
             s.icono_app(&mut u, &a.id, &a.name);
             u.add_space(6.0);
             u.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if s.interruptor(ui, !a.blocked, &format!("Internet para {}", a.name)) {
+                if s.interruptor(ui, !a.blocked, &trf!("Internet para {}", a.name)) {
                     cambio = Some((a.id.clone(), !a.blocked));
                 }
                 ui.add_space(14.0);
                 let v = a.rd + a.ru;
-                let (t, c) = if a.blocked { ("Sin internet".to_string(), k.dim) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
+                let (t, c) = if a.blocked { (tr("Sin internet").to_string(), k.dim) } else if v > 0 { (ps(v), k.ink) } else { (bytes(a.down + a.up), k.dim) };
                 ui.allocate_ui_with_layout(vec2(86.0, 46.0), Layout::right_to_left(Align::Center), |ui| {
                     ui.set_min_width(86.0);
                     ui.colored_label(c, t)
                 });
                 if a.trk > 0 && !a.quiet && !a.blocked {
-                    ui.label(RichText::new("Te rastrea").size(12.5).color(k.tele));
+                    ui.label(RichText::new(tr("Te rastrea")).size(12.5).color(k.tele));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(RichText::new(&a.name).size(14.0)).truncate()));
             });
@@ -1009,7 +1011,7 @@ impl Ui {
             }
             Some(n) => {
                 l.iter().take(n).for_each(|a| fila(self, ui, a));
-                if l.len() > 5 && ui.add(Button::new(RichText::new(if n > 5 { "Ver menos".to_string() } else { format!("Ver {} más", l.len() - n) }).color(k.down)).frame_when_inactive(false)).clicked() {
+                if l.len() > 5 && ui.add(Button::new(RichText::new(if n > 5 { tr("Ver menos").to_string() } else { trf!("Ver {} más", l.len() - n) }).color(k.down)).frame_when_inactive(false)).clicked() {
                     self.abierto = if n > 5 { String::new() } else { "apps".into() };
                 }
             }
@@ -1027,26 +1029,26 @@ impl Ui {
         ui.horizontal(|ui| {
             self.icono_app(ui, &a.id, &a.name);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(Button::new(self.con_icono(CERRAR, "", k.ink)).frame_when_inactive(false)).on_hover_text("Cerrar detalle").clicked() {
+                if ui.add(Button::new(self.con_icono(CERRAR, "", k.ink)).frame_when_inactive(false)).on_hover_text(tr("Cerrar detalle")).clicked() {
                     self.sel = None;
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(neg(&a.name, 16.0)).truncate()));
             });
         });
         ui.add_space(4.0);
-        if ui.button(if a.blocked { RichText::new("Devolver internet") } else { RichText::new("Quitar internet").color(k.cut) }).clicked() {
+        if ui.button(if a.blocked { RichText::new(tr("Devolver internet")) } else { RichText::new(tr("Quitar internet")).color(k.cut) }).clicked() {
             self.bloquear("app", &a.id, !a.blocked);
         }
-        if a.blocked && ui.button("Devolver internet 10 minutos").clicked() {
+        if a.blocked && ui.button(tr("Devolver internet 10 minutos")).clicked() {
             self.un_rato("app", &a.id);
         }
         ui.add_space(8.0);
-        ui.small(RichText::new("Últimos 2 minutos").color(k.dim));
+        ui.small(RichText::new(tr("Últimos 2 minutos")).color(k.dim));
         let vacio = vec![];
-        ui.allocate_ui(vec2(ui.available_width(), 84.0), |ui| g::linea(ui, "detalle_linea", "Bajada", self.spark.get(&a.id).unwrap_or(&vacio), 1, 120.0, k.down, &self.s, &k));
+        ui.allocate_ui(vec2(ui.available_width(), 84.0), |ui| g::linea(ui, "detalle_linea", tr("Bajada"), self.spark.get(&a.id).unwrap_or(&vacio), 1, 120.0, k.down, &self.s, &k));
         ui.add_space(8.0);
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(neg("Destinos", 14.0));
+            ui.label(neg(tr("Destinos"), 14.0));
             let mut m: HashMap<&str, (u64, &str)> = HashMap::new();
             for f in self.flows.iter().filter(|f| f.app == a.id) {
                 let e = m.entry(if f.dom.is_empty() { &f.ip } else { &f.dom }).or_insert((0, &f.cat));
@@ -1055,7 +1057,7 @@ impl Ui {
             let mut v: Vec<_> = m.into_iter().collect();
             v.sort_by(|a, b| rastreador(b.1 .1).cmp(&rastreador(a.1 .1)).then(b.1 .0.cmp(&a.1 .0)));
             if v.is_empty() {
-                ui.colored_label(k.dim, "Sin conexiones recientes.");
+                ui.colored_label(k.dim, tr("Sin conexiones recientes."));
             }
             for (d, (b, cat)) in v.into_iter().take(40) {
                 ui.horizontal(|ui| {
@@ -1069,17 +1071,17 @@ impl Ui {
                 });
             }
             ui.add_space(10.0);
-            egui::CollapsingHeader::new(RichText::new("Más datos").color(k.dim)).id_salt("masdatos").show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(tr("Más datos")).color(k.dim)).id_salt("masdatos").show(ui, |ui| {
             let t = (a.first / 1000 + self.s.tz).max(0);
             let hoy = (self.s.t / 1000 + self.s.tz) / 86400;
-            let dia = match hoy - t / 86400 { 0 => "hoy".to_string(), 1 => "ayer".into(), n => format!("hace {n} días") };
+            let dia = match hoy - t / 86400 { 0 => tr("hoy").to_string(), 1 => tr("ayer").into(), n => trf!("hace {} días", n) };
             egui::Grid::new("datos").num_columns(2).spacing(vec2(14.0, 7.0)).show(ui, |ui| {
                 for (n, v) in [
-                    ("Bajada", format!("{}, {} en total", ps(a.rd), bytes(a.down))),
-                    ("Subida", format!("{}, {} en total", ps(a.ru), bytes(a.up))),
-                    ("A rastreadores", bytes(a.trk)),
-                    ("Primera vez", format!("{dia}, {:02}:{:02}", t / 3600 % 24, t / 60 % 60)),
-                    ("Archivo", a.path.clone()),
+                    (tr("Bajada"), trf!("{}, {} en total", ps(a.rd), bytes(a.down))),
+                    (tr("Subida"), trf!("{}, {} en total", ps(a.ru), bytes(a.up))),
+                    (tr("A rastreadores"), bytes(a.trk)),
+                    (tr("Primera vez"), format!("{dia}, {:02}:{:02}", t / 3600 % 24, t / 60 % 60)),
+                    (tr("Archivo"), a.path.clone()),
                 ] {
                     ui.vertical(|ui| {
                         ui.set_min_width(92.0);
@@ -1098,11 +1100,11 @@ impl Ui {
     fn hace(&self, t: i64) -> String {
         let s = (self.s.t - t).max(0) / 1000;
         if s < 5 {
-            "ahora".into()
+            tr("ahora").into()
         } else if s < 60 {
-            format!("hace {s} s")
+            trf!("hace {} s", s)
         } else if s < 3600 {
-            format!("hace {} min", s / 60)
+            trf!("hace {} min", s / 60)
         } else {
             let h = (t / 1000 + self.s.tz).rem_euclid(86400);
             format!("{:02}:{:02}", h / 3600, h / 60 % 60)
@@ -1120,15 +1122,15 @@ impl Ui {
     fn cabecera(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let v = [Vista::Conexiones, Vista::Mapa, Vista::Historial];
-            if let Some(i) = self.segmento(ui, &["Conexiones", "Mapa", "Historial"], v.iter().position(|x| *x == self.vista).unwrap_or(0)) {
+            if let Some(i) = self.segmento(ui, &[tr("Conexiones"), tr("Mapa"), tr("Historial")], v.iter().position(|x| *x == self.vista).unwrap_or(0)) {
                 self.ir(v[i]);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.vista == Vista::Conexiones {
-                    Self::buscar(ui, &mut self.q[1], "Buscar", 180.0);
+                    Self::buscar(ui, &mut self.q[1], tr("Buscar"), 180.0);
                 } else {
                     let d = self.dias;
-                    let t = |d: u32| if d == 1 { "Hoy".to_string() } else { format!("{d} días") };
+                    let t = |d: u32| if d == 1 { tr("Hoy").to_string() } else { trf!("{} días", d) };
                     egui::ComboBox::from_id_salt("dias").width(96.0).selected_text(t(d)).show_ui(ui, |ui| {
                         for x in [1, 7, 30] {
                             ui.selectable_value(&mut self.dias, x, t(x));
@@ -1140,7 +1142,7 @@ impl Ui {
                 }
                 if self.vista != Vista::Historial {
                     ui.add_space(10.0);
-                    if ui.checkbox(&mut self.trk, "Solo rastreadores").changed() {
+                    if ui.checkbox(&mut self.trk, tr("Solo rastreadores")).changed() {
                         self.cargar();
                     }
                 }
@@ -1160,7 +1162,7 @@ impl Ui {
         let mut m: HashMap<(String, String), (String, Flow, Vec<String>)> = HashMap::new();
         for f in self.flows.iter().filter(|f| !self.trk || rastreador(&f.cat)) {
             let n = nom.get(&f.app).cloned().unwrap_or_else(|| f.app.clone());
-            if !coincide(&self.q[1], &[&n, &f.dom, &f.ip, &f.port.to_string(), &f.owner, mapa::nombre(f.geo), if f.new { "nueva" } else { "" }]) {
+            if !coincide(&self.q[1], &[&n, &f.dom, &f.ip, &f.port.to_string(), &f.owner, mapa::nombre(f.geo), if f.new { tr("nueva") } else { "" }]) {
                 continue;
             }
             let d = if f.dom.is_empty() { &f.ip } else { &f.dom };
@@ -1186,11 +1188,11 @@ impl Ui {
             (if desc { o.reverse() } else { o }).then_with(|| (&a.app, &a.dom, &a.ip).cmp(&(&b.app, &b.dom, &b.ip)))
         });
         let bl: std::collections::HashSet<String> = self.doms.iter().filter(|d| d.blocked).map(|d| d.dom.clone()).chain(self.prot.ips.iter().cloned()).collect();
-        let cols = [("Aplicación", 190.0, false), ("Destino", 280.0, false), ("País", 125.0, false), ("Datos", 90.0, true), ("", 115.0, true)];
+        let cols = [(tr("Aplicación"), 190.0, false), (tr("Destino"), 280.0, false), (tr("País"), 125.0, false), (tr("Datos"), 90.0, true), ("", 115.0, true)];
         let self_vacio = self.q[1].is_empty() && !self.trk;
         self.en_tabla(ui, |s, ui| {
             if l.is_empty() {
-                ui.centered_and_justified(|ui| ui.colored_label(k.dim, if self_vacio { "Esperando conexiones…" } else { "Ninguna conexión coincide con el filtro." }));
+                ui.centered_and_justified(|ui| ui.colored_label(k.dim, if self_vacio { tr("Esperando conexiones…") } else { tr("Ninguna conexión coincide con el filtro.") }));
                 return;
             }
             let mut acc = None;
@@ -1208,14 +1210,14 @@ impl Ui {
                         if f.new {
                             let (q, _) = ui.allocate_exact_size(vec2(48.0, 19.0), Sense::hover());
                             ui.painter().rect_filled(q, 9.5, g::alfa(k.down, 0.22));
-                            ui.painter().text(q.center(), Align2::CENTER_CENTER, "Nueva", FontId::proportional(12.0), if k.dark { k.ink } else { k.down });
+                            ui.painter().text(q.center(), Align2::CENTER_CENTER, tr("Nueva"), FontId::proportional(12.0), if k.dark { k.ink } else { k.down });
                             ui.add_space(8.0);
                         }
                         ui.add(Label::new(RichText::new(d).color(if r { k.tele } else { k.ink })).truncate());
-                        let mut t = if f.new { format!("{n} no se había conectado nunca a este sitio\n") } else { String::new() };
-                        t += &if r { format!("{} de {}\n", tipo(&f.cat), f.owner) } else { String::new() };
+                        let mut t = if f.new { trf!("{} no se había conectado nunca a este sitio\n", n) } else { String::new() };
+                        t += &if r { trf!("{} de {}", tipo(&f.cat), f.owner) + "\n" } else { String::new() };
                         t += &ips.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
-                        t += &format!("\nÚltima vez: {}", s.hace(f.last));
+                        t += &trf!("\nÚltima vez: {}", s.hace(f.last));
                         let q = ui.max_rect();
                         ui.interact(q, ui.id().with(("ip", i)), Sense::hover()).on_hover_text_at_pointer(t);
                     }
@@ -1246,7 +1248,7 @@ impl Ui {
 
     /// Botón discreto: texto gris que se marca al pasar el ratón.
     fn boton_bloqueo(&self, ui: &mut egui::Ui, bloqueado: bool) -> bool {
-        let (t, c) = if bloqueado { ("Desbloquear", self.k.cut) } else { ("Bloquear", self.k.dim) };
+        let (t, c) = if bloqueado { (tr("Desbloquear"), self.k.cut) } else { (tr("Bloquear"), self.k.dim) };
         ui.scope(|ui| {
             ui.spacing_mut().button_padding = vec2(8.0, 2.0);
             ui.spacing_mut().interact_size.y = 24.0;
@@ -1267,9 +1269,9 @@ impl Ui {
         let t = |f: fn(&Bar) -> u64| h.bars.iter().map(f).sum::<u64>();
         let c = |f: fn(&Suma) -> u64| if h.cmp { compara(f(&h.cur), f(&h.prev), self.dias) } else { String::new() };
         self.cifras(ui, 20.0, &[
-            ("Tráfico", bytes(t(|b| b.down + b.up)), c(|x| x.down + x.up)),
-            ("A rastreadores", bytes(t(|b| b.trk)), c(|x| x.trk)),
-            ("Intentos bloqueados", num(t(|b| b.cut)), c(|x| x.cut)),
+            (tr("Tráfico"), bytes(t(|b| b.down + b.up)), c(|x| x.down + x.up)),
+            (tr("A rastreadores"), bytes(t(|b| b.trk)), c(|x| x.trk)),
+            (tr("Intentos bloqueados"), num(t(|b| b.cut)), c(|x| x.cut)),
         ]);
         ui.add_space(6.0);
         let r = ui.available_rect_before_wrap();
@@ -1277,7 +1279,7 @@ impl Ui {
         let w = (r.width() - 12.0) / 2.0;
         let m = Margin::symmetric(18, 14);
         self.caja(ui, Rect::from_min_size(r.min, vec2(r.width(), h1)), m, |u| g::barras(u, h, &k));
-        for (i, (n, l, c, v)) in [("Aplicaciones", &h.apps, k.down, "Todavía no hay datos."), ("Rastreadores", &h.trk, k.tele, "Ningún rastreador detectado.")].into_iter().enumerate() {
+        for (i, (n, l, c, v)) in [(tr("Aplicaciones"), &h.apps, k.down, tr("Todavía no hay datos.")), (tr("Rastreadores"), &h.trk, k.tele, tr("Ningún rastreador detectado."))].into_iter().enumerate() {
             self.caja(ui, Rect::from_min_size(r.min + vec2((w + 12.0) * i as f32, h1 + 12.0), vec2(w, r.height() - h1 - 12.0)), m, |u| {
                 self.titulo(u, n, |_| {});
                 u.spacing_mut().item_spacing.y = 4.0;
@@ -1291,30 +1293,30 @@ impl Ui {
     fn red_casa(&mut self, ui: &mut egui::Ui) {
         let k = self.k;
         ui.horizontal(|ui| {
-            ui.label(neg("Red de casa", 20.0));
+            ui.label(neg(tr("Red de casa"), 20.0));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(!self.buscando, Button::new(if self.buscando { "Buscando…" } else { "Buscar aparatos" })).clicked() {
+                if ui.add_enabled(!self.buscando, Button::new(if self.buscando { tr("Buscando…") } else { tr("Buscar aparatos") })).clicked() {
                     self.buscando = true;
                     self.pedir("lan", Value::Null, Fin::Lan);
                 }
-                if (self.casa.connected || !self.casa_err.is_empty()) && ui.button("Desconectar").clicked() {
+                if (self.casa.connected || !self.casa_err.is_empty()) && ui.button(tr("Desconectar")).clicked() {
                     self.casa = Home::default();
                     self.casa_err.clear();
-                    self.pedir("homeforget", Value::Null, Fin::Nada("Desconectado".into()));
+                    self.pedir("homeforget", Value::Null, Fin::Nada(tr("Desconectado").into()));
                 }
             });
         });
         if let Some(l) = &self.lan {
             self.marco().show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(neg("Aparatos conectados ahora", 14.0));
+                ui.label(neg(tr("Aparatos conectados ahora"), 14.0));
                 if l.is_empty() {
-                    ui.colored_label(k.dim, "No ha respondido ningún aparato.");
+                    ui.colored_label(k.dim, tr("No ha respondido ningún aparato."));
                 }
                 ScrollArea::vertical().id_salt("lan").max_height(170.0).show(ui, |ui| {
                     egui::Grid::new("lan").num_columns(3).spacing(vec2(40.0, 7.0)).show(ui, |ui| {
                         for d in l {
-                            ui.label(if d.name.is_empty() { "Sin nombre" } else { &d.name });
+                            ui.label(if d.name.is_empty() { tr("Sin nombre") } else { &d.name });
                             ui.colored_label(k.dim, &d.ip);
                             ui.colored_label(k.dim, &d.mac);
                             ui.end_row();
@@ -1325,7 +1327,7 @@ impl Ui {
         }
         if self.casa.connected && self.casa_err.is_empty() {
             if self.casa.devices.is_empty() {
-                ui.colored_label(k.dim, "AdGuard Home todavía no ha recibido consultas. Comprueba que el router lo reparte como DNS.");
+                ui.colored_label(k.dim, tr("AdGuard Home todavía no ha recibido consultas. Comprueba que el router lo reparte como DNS."));
                 return;
             }
             if !self.casa.devices.iter().any(|d| d.ip == self.dev) {
@@ -1342,7 +1344,7 @@ impl Ui {
                             let r = Frame::new().fill(if on { k.pan } else { Color32::TRANSPARENT }).stroke(Stroke::new(1.0_f32, if on { k.edge } else { Color32::TRANSPARENT })).corner_radius(4.0).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
                                 ui.set_width(236.0);
                                 ui.label(neg(n, 13.5));
-                                ui.small(RichText::new(format!("{} consultas, {} a rastreadores, {} bloqueadas", d.n, d.trk, d.cut)).color(k.dim));
+                                ui.small(RichText::new(trf!("{} consultas, {} a rastreadores, {} bloqueadas", d.n, d.trk, d.cut)).color(k.dim));
                             });
                             if r.response.interact(Sense::click()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
                                 self.dev = d.ip.clone();
@@ -1363,9 +1365,9 @@ impl Ui {
                                     if self.boton_bloqueo(ui, x.blocked) {
                                         acc = Some((x.dom.clone(), !x.blocked));
                                     }
-                                    ui.colored_label(k.dim, format!("{} consultas, {} bloqueadas", x.n, x.cut));
+                                    ui.colored_label(k.dim, trf!("{} consultas, {} bloqueadas", x.n, x.cut));
                                     if rastreador(&x.cat) {
-                                        ui.colored_label(k.tele, format!("{} de {}", tipo(&x.cat), x.owner));
+                                        ui.colored_label(k.tele, trf!("{} de {}", tipo(&x.cat), x.owner));
                                     }
                                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&x.dom).truncate()));
                                 });
@@ -1385,18 +1387,18 @@ impl Ui {
             if self.casa_err.is_empty() {
                 ui.scope(|ui| {
                     ui.set_max_width(760.0);
-                    ui.label("Tu PC no recibe el tráfico de los demás aparatos, así que para verlo hace falta algo siempre encendido que haga de DNS de la casa, como una Raspberry Pi con AdGuard Home. Cuando lo tengas, conéctalo aquí: verás qué consulta cada aparato y podrás bloquearlo.");
+                    ui.label(tr("Tu PC no recibe el tráfico de los demás aparatos, así que para verlo hace falta algo siempre encendido que haga de DNS de la casa, como una Raspberry Pi con AdGuard Home. Cuando lo tengas, conéctalo aquí: verás qué consulta cada aparato y podrás bloquearlo."));
                 });
             } else {
                 ui.label(neg(frase(&self.casa_err), 13.5));
             }
             ui.add_space(6.0);
-            for (i, (n, p)) in [("Dirección de AdGuard Home", "192.168.1.5:3000"), ("Usuario", ""), ("Contraseña", "")].iter().enumerate() {
+            for (i, (n, p)) in [(tr("Dirección de AdGuard Home"), "192.168.1.5:3000"), (tr("Usuario"), ""), (tr("Contraseña"), "")].iter().enumerate() {
                 let l = ui.label(*n);
                 ui.add(egui::TextEdit::singleline(&mut self.form[i]).hint_text(*p).password(i == 2).desired_width(380.0).margin(Margin::symmetric(9, 6))).labelled_by(l.id);
             }
             ui.add_space(4.0);
-            if ui.add(Button::new(RichText::new("Conectar").color(Color32::WHITE)).fill(k.brand)).clicked() && !self.form[0].trim().is_empty() {
+            if ui.add(Button::new(RichText::new(tr("Conectar")).color(Color32::WHITE)).fill(k.brand)).clicked() && !self.form[0].trim().is_empty() {
                 let b = json!({"URL": self.form[0], "User": self.form[1], "Pass": std::mem::take(&mut self.form[2])});
                 self.pedir("homeconnect", b, Fin::Recargar);
             }
@@ -1419,7 +1421,7 @@ impl Ui {
                 let p = if ab { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
                 ui.painter().add(egui::Shape::convex_polygon(p, k.dim, Stroke::NONE));
                 ui.painter_at(r).text(r.left_center() + vec2(20.0, 0.0), Align2::LEFT_CENTER, t, FontId::proportional(14.0), k.ink);
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Qué hace: {t}")));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, trf!("Qué hace: {}", t)));
                 if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     self.abierto = if ab { cerrar.into() } else { id.into() };
                 }
@@ -1444,7 +1446,7 @@ impl Ui {
             ui.label(neg(t, 15.0));
             ui.colored_label(self.k.dim, n);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(Button::new(RichText::new(if ab { "Ocultar" } else { "Mostrar" }).color(self.k.down)).frame_when_inactive(false)).clicked() {
+                if ui.add(Button::new(RichText::new(if ab { tr("Ocultar") } else { tr("Mostrar") }).color(self.k.down)).frame_when_inactive(false)).clicked() {
                     self.abierto = if ab { String::new() } else { id.into() };
                 }
             });
@@ -1463,7 +1465,7 @@ impl Ui {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 12.0);
                 if p.old {
-                    s.marco().show(ui, |ui| ui.label("Se han detectado cambios hechos con el script anterior. Ábrelo y elige «Revertir todo» antes de activar nada aquí."));
+                    s.marco().show(ui, |ui| ui.label(tr("Se han detectado cambios hechos con el script anterior. Ábrelo y elige «Revertir todo» antes de activar nada aquí.")));
                 }
                 // Recomendado
                 let seguras = consejos.iter().filter(|c| c.safe).count();
@@ -1471,14 +1473,14 @@ impl Ui {
                 ui.horizontal(|ui| {
                     ui.set_height(48.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if seguras > 0 && ui.add_enabled(s.ocupado == 0, Button::new(RichText::new("Activar lo recomendado").size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(190.0, 38.0))).clicked() {
+                        if seguras > 0 && ui.add_enabled(s.ocupado == 0, Button::new(RichText::new(tr("Activar lo recomendado")).size(14.5).color(Color32::WHITE)).fill(k.brand).min_size(vec2(190.0, 38.0))).clicked() {
                             let l: Vec<String> = consejos.iter().filter(|c| c.safe).map(|c| format!("•  {}", c.title)).collect();
-                            s.preg = Some(Pregunta { texto: format!("Se activará lo siguiente:\n\n{}\n\nSe puede deshacer.", l.join("\n")), boton: "Activar", acc: Acc::Pedir("followall", Value::Null, "Protección activada".into()) });
+                            s.preg = Some(Pregunta { texto: trf!("Se activará lo siguiente:\n\n{}\n\nSe puede deshacer.", l.join("\n")), boton: tr("Activar"), acc: Acc::Pedir("followall", Value::Null, tr("Protección activada").into()) });
                         }
                         ui.with_layout(Layout::top_down(Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            ui.label(neg(if consejos.is_empty() { "Sin recomendaciones pendientes" } else { "Recomendaciones" }, 20.0));
-                            ui.colored_label(k.dim, if consejos.is_empty() { "Todos los rastreadores vistos esta semana están bloqueados." } else { "Basadas en el tráfico de tu PC de esta semana." });
+                            ui.label(neg(if consejos.is_empty() { tr("Sin recomendaciones pendientes") } else { tr("Recomendaciones") }, 20.0));
+                            ui.colored_label(k.dim, if consejos.is_empty() { tr("Todos los rastreadores vistos esta semana están bloqueados.") } else { tr("Basadas en el tráfico de tu PC de esta semana.") });
                         });
                     });
                 });
@@ -1493,9 +1495,9 @@ impl Ui {
                                 ui.set_height(50.0);
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui.add_enabled(s.ocupado == 0, Button::new(&x.button)).clicked() {
-                                        acc.push(Acc::Pedir("follow", json!({"ID": x.id}), format!("Aplicado: {}", x.title)));
+                                        acc.push(Acc::Pedir("follow", json!({"ID": x.id}), trf!("Aplicado: {}", x.title)));
                                     }
-                                    let b = ui.add(Button::new(RichText::new("Ignorar").size(13.0).color(k.dim)).frame_when_inactive(false));
+                                    let b = ui.add(Button::new(RichText::new(tr("Ignorar")).size(13.0).color(k.dim)).frame_when_inactive(false));
                                     if b.clicked() {
                                         acc.push(Acc::Pedir("ignore", json!({"ID": x.id, "On": true}), String::new()));
                                     }
@@ -1517,7 +1519,7 @@ impl Ui {
                         if consejos.len() > 4 && {
                             ui.spacing_mut().button_padding.x = 0.0;
                             true
-                        } && ui.add(Button::new(RichText::new(if todas { "Ver menos".to_string() } else { format!("Ver {} más", consejos.len() - 4) }).color(k.down)).frame_when_inactive(false)).clicked() {
+                        } && ui.add(Button::new(RichText::new(if todas { tr("Ver menos").to_string() } else { trf!("Ver {} más", consejos.len() - 4) }).color(k.down)).frame_when_inactive(false)).clicked() {
                             s.abierto = if todas { String::new() } else { "todas".into() };
                         }
                     });
@@ -1525,7 +1527,7 @@ impl Ui {
                 // Windows y programas
                 ui.add_space(18.0);
                 let ab = s.abierto == "prot" || p.items.iter().any(|x| x.id == s.abierto);
-                s.seccion(ui, "Protecciones", &format!("{} de {} activas", p.items.iter().filter(|x| x.on).count(), p.items.len()), ab, "prot");
+                s.seccion(ui, tr("Protecciones"), &trf!("{} de {} activas", p.items.iter().filter(|x| x.on).count(), p.items.len()), ab, "prot");
                 if ab {
                     s.marco().show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -1533,23 +1535,23 @@ impl Ui {
                     for x in &p.items {
                         let d = if x.note.is_empty() { x.desc.clone() } else { format!("{}\n{}", x.desc, x.note) };
                         if s.opcion(ui, &x.id, &x.title, &d, &x.details, x.on, "prot") {
-                            acc.push(Acc::Pedir("setprotect", json!({"ID": x.id, "On": !x.on}), if x.on { "Desactivado y restaurado" } else { "Activado" }.into()));
+                            acc.push(Acc::Pedir("setprotect", json!({"ID": x.id, "On": !x.on}), if x.on { tr("Desactivado y restaurado") } else { tr("Activado") }.into()));
                         }
                     }
                 });
                 }
                 // Bloqueos
                 ui.add_space(18.0);
-                let mut l: Vec<(&'static str, String, String, String, bool)> = p.apps.iter().map(|(a, n)| ("app", a.clone(), n.clone(), "Aplicación".to_string(), true)).collect();
+                let mut l: Vec<(&'static str, String, String, String, bool)> = p.apps.iter().map(|(a, n)| ("app", a.clone(), n.clone(), tr("Aplicación").to_string(), true)).collect();
                 let veces = |d: &str| doms.iter().find(|x| x.dom == d).map_or(0, |x| x.cut);
-                let int = |n: u32| match n { 0 => String::new(), 1 => "1 intento".into(), n => format!("{} intentos", num(n as u64)) };
+                let int = |n: u32| match n { 0 => String::new(), 1 => tr("1 intento").into(), n => trf!("{} intentos", num(n as u64)) };
                 l.extend(p.doms.iter().map(|d| ("domain", d.clone(), d.clone(), int(veces(d)), true)));
                 l.extend(p.ips.iter().map(|d| ("ip", d.clone(), d.clone(), String::new(), true)));
                 l.extend(doms.iter().filter(|d| d.blocked && !p.doms.contains(&d.dom)).map(|d| ("domain", d.dom.clone(), d.dom.clone(), int(d.cut), true)));
-                l.extend(p.allow.iter().filter(|d| !p.temps.iter().any(|t| t.value == **d)).map(|d| ("domain", d.clone(), d.clone(), "Desbloqueado por ti".to_string(), false)));
+                l.extend(p.allow.iter().filter(|d| !p.temps.iter().any(|t| t.value == **d)).map(|d| ("domain", d.clone(), d.clone(), tr("Desbloqueado por ti").to_string(), false)));
                 let ab = s.abierto == "bloqueos";
                 let n = l.iter().filter(|x| x.4).count();
-                s.seccion(ui, "Bloqueos", &match n { 0 => "ninguno".to_string(), n => n.to_string() }, ab, "bloqueos");
+                s.seccion(ui, tr("Bloqueos"), &match n { 0 => tr("ninguno").to_string(), n => n.to_string() }, ab, "bloqueos");
                 if ab {
                     s.marco().show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -1557,10 +1559,10 @@ impl Ui {
                             ui.horizontal(|ui| {
                                 ui.set_height(30.0);
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui.add(Button::new(RichText::new("Bloquear ya").size(13.0).color(k.down)).frame_when_inactive(false)).clicked() {
-                                        acc.push(Acc::Pedir("block", json!({"Kind": t.kind, "Value": t.value, "On": true}), "Bloqueado".into()));
+                                    if ui.add(Button::new(RichText::new(tr("Bloquear ya")).size(13.0).color(k.down)).frame_when_inactive(false)).clicked() {
+                                        acc.push(Acc::Pedir("block", json!({"Kind": t.kind, "Value": t.value, "On": true}), tr("Bloqueado").into()));
                                     }
-                                    ui.colored_label(k.dim, format!("Desbloqueado {} min más", t.left));
+                                    ui.colored_label(k.dim, trf!("Desbloqueado {} min más", t.left));
                                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&t.name).truncate()));
                                 });
                             });
@@ -1572,7 +1574,7 @@ impl Ui {
                                     if s.boton_bloqueo(ui, *b) {
                                         blq = Some((kd, v.clone(), !b));
                                     }
-                                    if *b && ui.add(Button::new(RichText::new("Desbloquear 10 min").size(13.0).color(k.dim)).frame_when_inactive(false)).on_hover_text("Pasado ese tiempo se vuelve a bloquear.").clicked() {
+                                    if *b && ui.add(Button::new(RichText::new(tr("Desbloquear 10 min")).size(13.0).color(k.dim)).frame_when_inactive(false)).on_hover_text(tr("Pasado ese tiempo se vuelve a bloquear.")).clicked() {
                                         rato = Some((*kd, v.clone()));
                                     }
                                     ui.colored_label(k.dim, x);
@@ -1581,8 +1583,8 @@ impl Ui {
                             });
                         }
                         ui.horizontal(|ui| {
-                            let r = ui.add(egui::TextEdit::singleline(&mut s.nuevo).hint_text("ejemplo.com").desired_width(220.0).margin(Margin::symmetric(9, 5)));
-                            let b = ui.button("Bloquear dominio").clicked();
+                            let r = ui.add(egui::TextEdit::singleline(&mut s.nuevo).hint_text(tr("ejemplo.com")).desired_width(220.0).margin(Margin::symmetric(9, 5)));
+                            let b = ui.button(tr("Bloquear dominio")).clicked();
                             if (b || r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) && !s.nuevo.trim().is_empty() {
                                 blq = Some(("domain", std::mem::take(&mut s.nuevo), true));
                             }
@@ -1593,10 +1595,10 @@ impl Ui {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().button_padding.x = 0.0;
                     ui.spacing_mut().item_spacing.x = 24.0;
-                    if ui.add(Button::new(RichText::new("Deshacer todos los cambios").color(k.dim)).frame_when_inactive(false)).clicked() {
-                        s.preg = Some(Pregunta { texto: "Se quitarán todos los bloqueos y Windows volverá a los valores que tenía antes de usar el programa. El historial se conserva.".into(), boton: "Deshacer todo", acc: Acc::Revertir });
+                    if ui.add(Button::new(RichText::new(tr("Deshacer todos los cambios")).color(k.dim)).frame_when_inactive(false)).clicked() {
+                        s.preg = Some(Pregunta { texto: tr("Se quitarán todos los bloqueos y Windows volverá a los valores que tenía antes de usar el programa. El historial se conserva.").into(), boton: tr("Deshacer todo"), acc: Acc::Revertir });
                     }
-                    if p.ignored > 0 && ui.add(Button::new(RichText::new(format!("Mostrar las ignoradas ({})", p.ignored)).color(k.dim)).frame_when_inactive(false)).clicked() {
+                    if p.ignored > 0 && ui.add(Button::new(RichText::new(trf!("Mostrar las ignoradas ({})", p.ignored)).color(k.dim)).frame_when_inactive(false)).clicked() {
                         acc.push(Acc::Pedir("unignore", Value::Null, String::new()));
                     }
                 });
@@ -1642,24 +1644,47 @@ impl Ui {
         let mut acc = None;
         self.columna(ui, 760.0, |s, ui| {
             ui.add_space(8.0);
-            ui.label(neg("Ajustes", 20.0));
+            ui.label(neg(tr("Ajustes"), 20.0));
             ui.add_space(6.0);
             let (nt, bg, st, af, up) = (s.prot.notify, s.prot.background, s.prot.autostart, s.prot.autofix, s.prot.updates);
             s.marco().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, t, d, on) in [
-                    ("autostart", "Arrancar con Windows", "Se copia a Archivos de programa y se inicia sin ventana.", st),
-                    ("background", "Seguir vigilando al cerrar la ventana", "Para volver a abrirla, pulsa el icono junto al reloj.", bg),
-                    ("notify", "Avisos de Windows", "Cuando una aplicación se conecta por primera vez, se desactiva una protección o hay una versión nueva.", nt),
-                    ("autofix", "Reactivar las protecciones si Windows las quita", "Se comprueba al arrancar y cada 6 horas.", af),
-                    ("updates", "Buscar actualizaciones", "Pregunta a GitHub al abrir la app y una vez al día. Te avisa, pero no instala nada.", up),
+                    ("autostart", tr("Arrancar con Windows"), tr("Se copia a Archivos de programa y se inicia sin ventana."), st),
+                    ("background", tr("Seguir vigilando al cerrar la ventana"), tr("Para volver a abrirla, pulsa el icono junto al reloj."), bg),
+                    ("notify", tr("Avisos de Windows"), tr("Cuando una aplicación se conecta por primera vez, se desactiva una protección o hay una versión nueva."), nt),
+                    ("autofix", tr("Reactivar las protecciones si Windows las quita"), tr("Se comprueba al arrancar y cada 6 horas."), af),
+                    ("updates", tr("Buscar actualizaciones"), tr("Pregunta a GitHub al abrir la app y una vez al día. Te avisa, pero no instala nada."), up),
                 ] {
                     if s.ajuste(ui, t, d, on) {
-                        acc = Some(Acc::Pedir("setting", json!({"ID": i, "On": !on}), if on { "Desactivado" } else { "Activado" }.into()));
+                        acc = Some(Acc::Pedir("setting", json!({"ID": i, "On": !on}), if on { tr("Desactivado") } else { tr("Activado") }.into()));
                     }
                 }
-                if s.ajuste(ui, "Tema oscuro", "Si lo apagas, la ventana usa fondo claro.", k.dark) {
+                ui.horizontal(|ui| {
+                    ui.set_height(56.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Cada idioma se escribe en el suyo, para encontrarlo sin entender el otro.
+                        let l = [("", tr("Automático")), ("es", "Español"), ("en", "English")];
+                        let act = l.iter().position(|x| x.0 == s.prot.lang).unwrap_or(0);
+                        let mut i = act;
+                        egui::ComboBox::from_id_salt("idioma").width(120.0).selected_text(l[act].1).show_ui(ui, |ui| {
+                            for (j, x) in l.iter().enumerate() {
+                                ui.selectable_value(&mut i, j, x.1);
+                            }
+                        });
+                        if i != act {
+                            acc = Some(Acc::Pedir("setting", json!({"ID": "lang", "Value": l[i].0}), String::new()));
+                        }
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add_space(9.0);
+                            ui.label(RichText::new(tr("Idioma")).size(14.0));
+                            ui.add(Label::new(RichText::new(tr("Automático usa el idioma de Windows.")).size(12.5).color(k.dim)).truncate());
+                        });
+                    });
+                });
+                if s.ajuste(ui, tr("Tema oscuro"), tr("Si lo apagas, la ventana usa fondo claro."), k.dark) {
                     s.k = if k.dark { CLARO } else { OSCURO };
                     s.estilo();
                     s.mapa = None;
@@ -1668,18 +1693,18 @@ impl Ui {
             });
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(s.ocupado == 0, Button::new("Comprobar las protecciones")).clicked() {
+                if ui.add_enabled(s.ocupado == 0, Button::new(tr("Comprobar las protecciones"))).clicked() {
                     s.pedir("check", Value::Null, Fin::Texto);
                 }
-                if ui.add_enabled(s.ocupado == 0, Button::new("Buscar actualizaciones ahora")).clicked() {
+                if ui.add_enabled(s.ocupado == 0, Button::new(tr("Buscar actualizaciones ahora"))).clicked() {
                     s.pedir("update", Value::Null, Fin::Texto);
                 }
-                if ui.button("Exportar conexiones a CSV").clicked() {
+                if ui.button(tr("Exportar conexiones a CSV")).clicked() {
                     s.pedir("export", Value::Null, Fin::Exportado);
                 }
             });
             ui.add_space(6.0);
-            ui.small(RichText::new(format!("Versión {}", s.s.version)).color(k.dim));
+            ui.small(RichText::new(trf!("Versión {}", s.s.version)).color(k.dim));
         });
         if let Some(a) = acc {
             self.hacer(a);
@@ -1723,32 +1748,32 @@ impl Ui {
         let botones = Rect::from_min_max(pos2(rm.right() - 200.0, rm.bottom() - 32.0), rm.max - vec2(10.0, 4.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(botones).layout(Layout::right_to_left(Align::Center)), |ui| {
             let z = m.v.z;
-            if ui.add_enabled(z < mapa::ZOOM_MAX, Button::new("+").min_size(vec2(26.0, 24.0))).on_hover_text("Acercar").clicked() {
+            if ui.add_enabled(z < mapa::ZOOM_MAX, Button::new("+").min_size(vec2(26.0, 24.0))).on_hover_text(tr("Acercar")).clicked() {
                 m.v.acercar(1.6, [0.5, 0.5]);
             }
-            if ui.add_enabled(z > 1.0, Button::new("−").min_size(vec2(26.0, 24.0))).on_hover_text("Alejar").clicked() {
+            if ui.add_enabled(z > 1.0, Button::new("−").min_size(vec2(26.0, 24.0))).on_hover_text(tr("Alejar")).clicked() {
                 m.v.acercar(1.0 / 1.6, [0.5, 0.5]);
             }
-            if z > 1.0 && ui.button("Ver todo").clicked() {
+            if z > 1.0 && ui.button(tr("Ver todo")).clicked() {
                 m.v.acercar(0.0, [0.5, 0.5]);
             }
         });
         let sobre = m.dibujar(ui, q, nivel, &k2, resp.hover_pos());
-        ui.painter().text(pos2(rm.left() + 16.0, rm.bottom() - 16.0), Align2::LEFT_CENTER, if rm.width() > 760.0 { "Rueda: acercar. Arrastrar: mover. El país es el de registro de la IP; el servidor puede estar en otro." } else { "Rueda: acercar. Arrastrar: mover." }, FontId::proportional(12.0), k.dim);
+        ui.painter().text(pos2(rm.left() + 16.0, rm.bottom() - 16.0), Align2::LEFT_CENTER, if rm.width() > 760.0 { tr("Rueda: acercar. Arrastrar: mover. El país es el de registro de la IP; el servidor puede estar en otro.") } else { tr("Rueda: acercar. Arrastrar: mover.") }, FontId::proportional(12.0), k.dim);
         let mut abre = None;
         if let Some(i) = sobre {
             let t = match self.zonas.iter().find(|z| z.i == i) {
                 Some(z) => {
-                    let mut t = format!("{}\nBajada {}\nSubida {}\nRastreadores {}", z.name, bytes(z.down), bytes(z.up), bytes(z.trk));
+                    let mut t = trf!("{}\nBajada {}\nSubida {}\nRastreadores {}", z.name, bytes(z.down), bytes(z.up), bytes(z.trk));
                     if !z.apps.is_empty() {
-                        t += &format!("\nAhora: {}", z.apps.iter().map(|a| a.n.as_str()).collect::<Vec<_>>().join(", "));
+                        t += &trf!("\nAhora: {}", z.apps.iter().map(|a| a.n.as_str()).collect::<Vec<_>>().join(", "));
                     }
                     if resp.clicked() {
                         abre = Some(z.i);
                     }
                     t
                 }
-                None => format!("{}\nSin tráfico", mapa::nombre(i)),
+                None => trf!("{}\nSin tráfico", mapa::nombre(i)),
             };
             resp.on_hover_text_at_pointer(t);
         }
@@ -1758,11 +1783,11 @@ impl Ui {
                 self.un_pais(ui, rl);
             } else {
             self.caja(ui, rl, Margin::symmetric(14, 10), |u| {
-                self.titulo(u, "Países", |_| {});
-                u.small(RichText::new("Pulsa uno para ver sus destinos").color(k.dim));
+                self.titulo(u, tr("Países"), |_| {});
+                u.small(RichText::new(tr("Pulsa uno para ver sus destinos")).color(k.dim));
                 u.add_space(4.0);
                 if self.zonas.is_empty() {
-                    u.colored_label(k.dim, "Todavía no hay tráfico de este periodo.");
+                    u.colored_label(k.dim, tr("Todavía no hay tráfico de este periodo."));
                 }
                 u.spacing_mut().item_spacing.y = 0.0;
                 ScrollArea::vertical().auto_shrink([false, false]).show_rows(u, 40.0, self.zonas.len(), |ui, ran| {
@@ -1797,14 +1822,14 @@ impl Ui {
         let i = self.pais.unwrap_or(0);
         self.caja(ui, r, Margin::symmetric(14, 10), |u| {
             self.titulo(u, mapa::nombre(i), |ui| {
-                fuera |= ui.add(Button::new(RichText::new("Ver todos los países").color(k.down)).frame_when_inactive(false)).clicked();
+                fuera |= ui.add(Button::new(RichText::new(tr("Ver todos los países")).color(k.down)).frame_when_inactive(false)).clicked();
             });
             if let Some(z) = self.zonas.iter().find(|z| z.i == i) {
-                u.small(RichText::new(format!("{} de bajada, {} de subida", bytes(z.down), bytes(z.up))).color(k.dim));
+                u.small(RichText::new(trf!("{} de bajada, {} de subida", bytes(z.down), bytes(z.up))).color(k.dim));
                 u.add_space(4.0);
             }
             if self.destinos.is_empty() {
-                u.colored_label(k.dim, if self.trk { "Ningún rastreador en este periodo." } else { "Sin detalle de este periodo." });
+                u.colored_label(k.dim, if self.trk { tr("Ningún rastreador en este periodo.") } else { tr("Sin detalle de este periodo.") });
             }
             u.spacing_mut().item_spacing.y = 0.0;
             ScrollArea::vertical().auto_shrink([false, false]).id_salt("destinos").show_rows(u, 46.0, self.destinos.len(), |ui, ran| {

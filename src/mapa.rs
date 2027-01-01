@@ -12,7 +12,7 @@ pub const PAISES: &str = include_str!("../motor/geo/paises.txt");
 const ASPECTO: f32 = 2.300_284_6;
 
 pub fn nombre(i: u8) -> &'static str {
-    PAISES.lines().nth(i as usize).and_then(|l| l.split('\t').nth(1)).unwrap_or("")
+    PAISES.lines().nth(i as usize).and_then(|l| l.split('\t').nth(1 + crate::idioma::ingles() as usize)).unwrap_or("")
 }
 
 struct Pais {

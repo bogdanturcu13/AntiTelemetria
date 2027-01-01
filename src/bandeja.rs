@@ -19,6 +19,7 @@ pub use win::*;
 #[cfg(windows)]
 mod win {
     use super::*;
+    use crate::idioma::tr;
     use std::{
         ffi::c_void,
         mem::{size_of, zeroed},
@@ -138,7 +139,7 @@ mod win {
         d.flags = 1 | 2 | 4;
         d.msg = LLAMADA;
         d.icono = ICONO.load(Relaxed) as H;
-        copia(&mut d.tip, if CORTE.load(Relaxed) { "Chivato: internet cortado" } else if PAUSA.load(Relaxed) { "Chivato: en pausa" } else { "Chivato: vigilando" });
+        copia(&mut d.tip, if CORTE.load(Relaxed) { tr("Chivato: internet cortado") } else if PAUSA.load(Relaxed) { tr("Chivato: en pausa") } else { tr("Chivato: vigilando") });
         unsafe { Shell_NotifyIconW(m, &d) != 0 }
     }
 
@@ -164,12 +165,12 @@ mod win {
     unsafe fn menu(h: H) {
         let m = CreatePopupMenu();
         for (id, t) in [
-            (1, "Abrir Chivato"),
+            (1, tr("Abrir Chivato")),
             (0, ""),
-            (2, if PAUSA.load(Relaxed) { "Reanudar la vigilancia" } else { "Pausar la vigilancia" }),
-            (3, if CORTE.load(Relaxed) { "Restablecer internet" } else { "Cortar internet" }),
+            (2, if PAUSA.load(Relaxed) { tr("Reanudar la vigilancia") } else { tr("Pausar la vigilancia") }),
+            (3, if CORTE.load(Relaxed) { tr("Restablecer internet") } else { tr("Cortar internet") }),
             (0, ""),
-            (4, "Cerrar programa"),
+            (4, tr("Cerrar programa")),
         ] {
             AppendMenuW(m, if id == 0 { 0x800 } else { 0 }, id, w(t).as_ptr());
         }
