@@ -1,5 +1,7 @@
 # Chivato
 
+[Read this in English](README.en.md)
+
 App para Windows 10 y 11 que muestra en tiempo real el tráfico de cada programa, marca en rojo los rastreadores (telemetría, publicidad y analítica) y permite bloquearlos. Todos los cambios se pueden deshacer.
 
 Hasta la versión 1.3.0 se llamaba AntiTelemetria. Al instalar Chivato encima se conservan los ajustes, los bloqueos y el historial.
@@ -21,6 +23,8 @@ Se desinstala desde **Configuración > Aplicaciones**. Pregunta si quieres quita
 **Sin instalar:** [Chivato.exe](https://github.com/bogdanturcu13/Chivato/releases/latest/download/Chivato.exe) funciona suelto. Guárdalo en una carpeta propia, no en Descargas: Windows puede cargar bibliotecas que estén junto a un programa.
 
 La app avisa cuando hay una versión nueva. No la descarga ni la instala por su cuenta, y se puede apagar en **Más > Ajustes**.
+
+Está en español y en inglés: usa el idioma de Windows y se cambia en **Más > Ajustes**.
 
 Para probarla con datos inventados y sin cambiar nada en el PC: `Chivato.exe --demo`.
 
